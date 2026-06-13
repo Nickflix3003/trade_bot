@@ -11,6 +11,7 @@ dist/
 artifacts/
 *.png
 !docs/demo/*.png   # keep the committed sample equity plot
+!docs/lab/*.png    # keep the committed dashboard
 data_cache/
 # Local-only status (per workspace convention)
 STATUS.md
