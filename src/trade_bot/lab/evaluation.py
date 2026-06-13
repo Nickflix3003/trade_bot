@@ -41,7 +41,8 @@ class EvalResult:
     benchmark_sharpe: float
     excess_return: float        # strategy total return minus buy-and-hold
     excess_sharpe: float        # strategy Sharpe minus buy-and-hold Sharpe
-    beat_benchmark: bool
+    beat_benchmark: bool        # excess_return > 0
+    beat_sharpe: bool           # excess_sharpe > 0
     run: RunResult | None = None
 
     def as_row(self) -> dict:
@@ -54,6 +55,8 @@ class EvalResult:
             "excess_return": self.excess_return,
             "excess_sharpe": self.excess_sharpe,
             "beat": self.beat_benchmark,
+            "beat_sharpe": self.beat_sharpe,
+            "benchmark_return": self.benchmark_return,
             "trades": self.num_trades,
         }
 
@@ -91,6 +94,7 @@ def evaluate(
         excess_return=excess_return,
         excess_sharpe=m.sharpe - bm.sharpe,
         beat_benchmark=excess_return > 0,
+        beat_sharpe=(m.sharpe - bm.sharpe) > 0,
         run=run if keep_run else None,
     )
 

@@ -26,12 +26,16 @@ class ActorCritic(nn.Module):
 
     def __init__(self, in_dim: int, n_actions: int, hidden=(64, 64)) -> None:
         super().__init__()
-        self.torso = MLP(in_dim, hidden[-1], hidden[:-1]) if len(hidden) > 1 else None
-        torso_out = hidden[-1] if self.torso is not None else in_dim
-        self.actor = nn.Linear(torso_out, n_actions)
-        self.critic = nn.Linear(torso_out, 1)
+        if not hidden:
+            raise ValueError("ActorCritic needs at least one hidden layer")
+        # Build a torso for ANY non-empty hidden spec; MLP(in, hidden[-1], hidden[:-1])
+        # collapses to a single Linear+Tanh when hidden==(h,), so a 1-layer spec is no
+        # longer silently turned into a linear policy.
+        self.torso = MLP(in_dim, hidden[-1], hidden[:-1])
+        self.actor = nn.Linear(hidden[-1], n_actions)
+        self.critic = nn.Linear(hidden[-1], 1)
         self._act = nn.Tanh()
 
     def forward(self, x: torch.Tensor):
-        h = self._act(self.torso(x)) if self.torso is not None else x
+        h = self._act(self.torso(x))
         return self.actor(h), self.critic(h).squeeze(-1)

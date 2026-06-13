@@ -23,6 +23,7 @@ class TournamentRow:
     mean_sharpe: float
     mean_excess_sharpe: float
     win_rate_vs_benchmark: float
+    beat_pvalue: float  # one-sided binomial p that the beat-rate exceeds a coin flip
     worst_excess_return: float
     worst_max_dd: float
     robust_score: float
@@ -40,19 +41,23 @@ class Tournament:
 
     @staticmethod
     def _robust_score(rs: list[EvalResult]) -> float:
-        """Consistency-weighted skill: mean excess Sharpe, penalised by its spread
-        and by the win-rate (so a method must beat the baseline *reliably*)."""
+        """Consistency-weighted skill, entirely on the excess-Sharpe basis: mean
+        excess Sharpe, penalised by its spread and by the *Sharpe* beat-rate (so the
+        win-rate term and the mean/spread terms all measure the same thing)."""
         ex = [r.excess_sharpe for r in rs]
         mean_ex = statistics.fmean(ex)
         spread = statistics.pstdev(ex) if len(ex) > 1 else 0.0
-        win_rate = sum(r.beat_benchmark for r in rs) / len(rs)
+        win_rate = sum(r.beat_sharpe for r in rs) / len(rs)
         return mean_ex - 0.5 * spread + 0.5 * (win_rate - 0.5)
 
     def rows(self) -> list[TournamentRow]:
+        from .significance import beat_rate_pvalue
+
         out: list[TournamentRow] = []
         for name, rs in self._by_strategy().items():
             n = len(rs)
             ex_ret = [r.excess_return for r in rs]
+            wins = sum(r.beat_benchmark for r in rs)
             out.append(TournamentRow(
                 strategy=name,
                 n_markets=n,
@@ -60,7 +65,8 @@ class Tournament:
                 median_excess_return=statistics.median(ex_ret),
                 mean_sharpe=statistics.fmean(r.sharpe for r in rs),
                 mean_excess_sharpe=statistics.fmean(r.excess_sharpe for r in rs),
-                win_rate_vs_benchmark=sum(r.beat_benchmark for r in rs) / n,
+                win_rate_vs_benchmark=wins / n,
+                beat_pvalue=beat_rate_pvalue(wins, n, 0.5),
                 worst_excess_return=min(ex_ret),
                 worst_max_dd=max(r.max_drawdown for r in rs),
                 robust_score=self._robust_score(rs),
@@ -77,32 +83,39 @@ class Tournament:
             "Higher = beats buy-and-hold more *reliably* across markets.",
             "",
             "| Rank | Method | Markets | Robust | Mean exc. ret | Median exc. ret | "
-            "Mean Sharpe | Beat-rate | Worst exc. | Worst DD |",
-            "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "Mean Sharpe | Beat-rate | p(>50%) | Worst exc. | Worst DD |",
+            "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for i, r in enumerate(rows, 1):
+            sig = "*" if r.beat_pvalue < 0.05 else ""
             lines.append(
                 f"| {i} | `{r.strategy}` | {r.n_markets} | {r.robust_score:+.2f} | "
                 f"{r.mean_excess_return*100:+.1f}% | {r.median_excess_return*100:+.1f}% | "
                 f"{r.mean_sharpe:.2f} | {r.win_rate_vs_benchmark*100:.0f}% | "
+                f"{r.beat_pvalue:.2f}{sig} | "
                 f"{r.worst_excess_return*100:+.1f}% | {r.worst_max_dd*100:.1f}% |"
             )
+        lines.append("")
+        lines.append("_`p(>50%)` = one-sided binomial that the method beats buy-and-hold more "
+                     "than half the time (\\* p<0.05). Tuned/evolved rows are the **best of many** "
+                     "configs picked on training data, so their edge is inflated by selection — a "
+                     "high beat-rate here is necessary but not sufficient evidence of real skill._")
         return "\n".join(lines)
 
-    def regime_split(self) -> dict:
-        """Group markets by their buy-and-hold return (up / flat / down) and report
-        how often *some* active method beat buy-and-hold in each regime.
+    def regime_split(self, method: str = "sma") -> dict:
+        """Group markets by their buy-and-hold return (up / flat / down) and report a
+        SINGLE pre-registered method's beat-rate in each regime, with a binomial
+        p-value vs a coin flip.
 
-        This is the headline insight: active management earns its keep in bad and
-        choppy markets, while in strong up-markets buy-and-hold is hard to beat.
+        Using one a-priori method (default the default-parameter trend follower) — not
+        "did ANY of N methods win" — is what keeps this honest: under the null, the
+        "any of N" rate is ~1-0.5^N ≈ 100% and proves nothing.
         """
-        # benchmark return for a market = total_return - excess_return (same for all rows)
-        bench: dict[str, float] = {}
-        active_by_market: dict[str, list[EvalResult]] = {}
-        for r in self.results:
-            bench[r.market_name] = r.total_return - r.excess_return
-            if r.strategy_name != "buy_and_hold":
-                active_by_market.setdefault(r.market_name, []).append(r)
+        from .significance import beat_rate_pvalue
+
+        rows = [r for r in self.results if r.strategy_name == method]
+        if not rows:
+            return {}
 
         def regime(b: float) -> str:
             if b >= 0.10:
@@ -111,35 +124,47 @@ class Tournament:
                 return "down (≤ −10%)"
             return "flat (−10%..+10%)"
 
+        buckets: dict[str, list[EvalResult]] = {}
+        for r in rows:
+            buckets.setdefault(regime(r.benchmark_return), []).append(r)
+
         out: dict[str, dict] = {}
-        for market, b in bench.items():
-            reg = regime(b)
-            actives = active_by_market.get(market, [])
-            beat = any(a.excess_return > 0 for a in actives)
-            best = max(actives, key=lambda a: a.excess_return).excess_return if actives else 0.0
-            d = out.setdefault(reg, {"n": 0, "active_beat": 0, "best_excess_sum": 0.0})
-            d["n"] += 1
-            d["active_beat"] += int(beat)
-            d["best_excess_sum"] += best
+        for reg, rs in buckets.items():
+            n = len(rs)
+            wins = sum(r.beat_benchmark for r in rs)
+            out[reg] = {
+                "method": method,
+                "n": n,
+                "wins": wins,
+                "beat_rate": wins / n,
+                "mean_excess": statistics.fmean(r.excess_return for r in rs),
+                "pvalue": beat_rate_pvalue(wins, n, 0.5),
+            }
         return out
 
-    def render_regime_split(self, title: str = "Where does an active bot earn its keep?") -> str:
-        split = self.regime_split()
+    def render_regime_split(self, method: str = "sma",
+                            title: str = "Does one pre-registered bot earn its keep by regime?") -> str:
+        split = self.regime_split(method)
         order = ["up (≥ +10%)", "flat (−10%..+10%)", "down (≤ −10%)"]
         lines = [f"## {title}", "",
-                 "Markets grouped by how buy-and-hold itself did. "
-                 "“Active beat-rate” = share of markets where *some* active method beat buy-and-hold.",
+                 f"A single, a-priori-chosen method (`{method}`, default parameters — **not** "
+                 "cherry-picked) vs buy-and-hold, by how buy-and-hold itself did. "
+                 "p = one-sided binomial vs a coin flip; under the null the beat-rate is 50%.",
                  "",
-                 "| Market regime | Markets | Active beat-rate | Avg best active excess |",
-                 "| --- | ---: | ---: | ---: |"]
+                 "| Market regime | Markets | Beat-rate | Mean excess | p (vs 50%) |",
+                 "| --- | ---: | ---: | ---: | ---: |"]
         for reg in order:
             if reg not in split:
                 continue
             d = split[reg]
+            sig = " *" if d["pvalue"] < 0.05 else ""
             lines.append(
-                f"| {reg} | {d['n']} | {d['active_beat']}/{d['n']} "
-                f"({d['active_beat']/d['n']*100:.0f}%) | {d['best_excess_sum']/d['n']*100:+.1f}% |"
+                f"| {reg} | {d['n']} | {d['wins']}/{d['n']} ({d['beat_rate']*100:.0f}%) | "
+                f"{d['mean_excess']*100:+.1f}% | {d['pvalue']:.2f}{sig} |"
             )
+        lines.append("")
+        lines.append("_\\* significant at p<0.05. With only a handful of markets per regime, "
+                     "treat these as suggestive, not proven._")
         return "\n".join(lines)
 
     def render_by_market(self, title: str = "Who wins each market mood?") -> str:

@@ -143,16 +143,22 @@ def jump_diffusion_closes(n, *, seed, start_price=100.0, annual_drift=0.08, annu
 
 def stochvol_closes(n, *, seed, start_price=100.0, annual_drift=0.08, ppy=252,
                     vol0=0.15, vol_persistence=0.94, vol_of_vol=0.25):
-    """GBM with clustered (GARCH-like) volatility: calm and panic regimes alternate."""
+    """GBM with clustered (GARCH-like) volatility: calm and panic regimes alternate.
+
+    The log-vol follows an AR(1) in *bar time* (no sqrt(dt) on the innovation — that
+    made the vol barely move and produced no clustering); with persistence ~0.94 and
+    a meaningful innovation this yields the autocorrelated squared-return signature
+    of real markets.
+    """
     rng = random.Random(seed)
     dt = 1.0 / ppy
     p = start_price
-    log_v = math.log(vol0)
     long_run = math.log(vol0)
+    log_v = long_run
     out = []
     for _ in range(n):
-        log_v = long_run + vol_persistence * (log_v - long_run) + vol_of_vol * rng.gauss(0, 1) * math.sqrt(dt)
-        vol = min(1.5, math.exp(log_v))
+        log_v = long_run + vol_persistence * (log_v - long_run) + vol_of_vol * rng.gauss(0, 1)
+        vol = min(2.0, math.exp(log_v))
         z = rng.gauss(0, 1)
         p *= math.exp((annual_drift - 0.5 * vol ** 2) * dt + vol * math.sqrt(dt) * z)
         out.append(p)
@@ -167,12 +173,12 @@ _SYNTH_SPECS = [
      lambda s: gbm_closes(756, seed=s, annual_drift=0.28, annual_vol=0.16)),
     ("bear", "Grinding downtrend with high vol (everyone should mostly sit out)",
      lambda s: gbm_closes(756, seed=s, annual_drift=-0.22, annual_vol=0.30)),
-    ("sideways", "Range-bound mean reversion (mean-reverters should win)",
-     lambda s: ou_closes(756, seed=s, theta=4.0, annual_vol=0.28)),
+    ("sideways", "Range-bound mean reversion, ~11-day half-life (mean-reverters should win)",
+     lambda s: ou_closes(756, seed=s, theta=15.0, annual_vol=0.30)),
     ("regime_switch", "Markov bull/bear switching (rewards adaptivity)",
      lambda s: regime_switch_closes(756, seed=s)),
-    ("crash", "Calm uptrend punctuated by sudden crashes (rewards risk control)",
-     lambda s: jump_diffusion_closes(756, seed=s, jump_prob=0.012, jump_mean=-0.14)),
+    ("crash", "Calm uptrend (~+6%/yr net) punctuated by sudden crashes (rewards risk control)",
+     lambda s: jump_diffusion_closes(756, seed=s, annual_drift=0.48, jump_prob=0.012, jump_mean=-0.14)),
     ("high_vol", "Volatility-clustering panic market (rewards vol awareness)",
      lambda s: stochvol_closes(756, seed=s, vol0=0.22, vol_of_vol=0.35)),
     ("low_vol_grind", "Quiet low-vol grind higher (hard to add value over buy-hold)",
@@ -187,7 +193,9 @@ def synthetic_markets(seeds=(1, 2, 3)) -> list[Market]:
     for mood, desc, gen in _SYNTH_SPECS:
         for s in seeds:
             closes = gen(s)
-            daily_vol = _estimate_daily_vol(closes)
+            # estimate wick vol from the EARLY window only (bars only affect cosmetic
+            # high/low, which the engine doesn't trade on, but keep it leak-free anyway)
+            daily_vol = _estimate_daily_vol(closes[: max(20, len(closes) // 3)])
             name = f"synth:{mood}:s{s}"
             src = _source_from_closes(name, mood.upper(), closes, s, daily_vol, start)
             out.append(Market(name, "synthetic", src, desc))

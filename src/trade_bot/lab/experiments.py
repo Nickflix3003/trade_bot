@@ -56,6 +56,13 @@ class ExperimentResult:
             "data** (the back of each market's timeline), scored by excess return over "
             "buy-and-hold, through the same engine. See `SAFETY.md`.",
             "",
+            "> 🔬  **Read the statistics, not the headline.** We try many methods and many "
+            "configs; the *best* of them looks good by selection alone. The honest signal "
+            "is the binomial p-values and the pre-registered single-method regime table — "
+            "not the top of the leaderboard. `_tuned`/`_evolved` rows are best-of-many fits "
+            "and their apparent edge is inflated; treat a beat-rate as skill only when it "
+            "is large, consistent, AND survives the p-value.",
+            "",
             t.render_regime_split(),
             "",
             t.render(),
@@ -84,13 +91,15 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[E
             sr = grid_search(name, split.train, config)
             out.append(evaluate(lambda n=name, p=sr.best_params: _named(build_strategy(n, **p), f"{n}_tuned"),
                                 split.test, config, market_name=m.name))
-        # evolved on train -> test
+        # evolved on train -> test. Use the SAME training objective as grid search
+        # (train excess return over buy-and-hold) so the two are a fair head-to-head.
         if do_evolve:
+            from .evaluation import run_strategy
+            train_bench = run_strategy(build_strategy("buy_and_hold"), split.train, config).metrics.total_return
             for name in CLASSICAL:
-                def fitness(g, n=name, src=split.train):
-                    from .evaluation import run_strategy
+                def fitness(g, n=name, src=split.train, b=train_bench):
                     s = build_strategy(n, **g)
-                    return run_strategy(s, src, config).metrics.sharpe
+                    return run_strategy(s, src, config).metrics.total_return - b
 
                 ev = evolve(name, fitness, population=16, generations=8, seed=0)
                 out.append(evaluate(lambda n=name, p=ev.best_genome: _named(build_strategy(n, **p), f"{n}_evolved"),
@@ -117,11 +126,16 @@ def _rl_results(markets, config, *, train_frac, methods, features, rl_kwargs, lo
 
     out: list[EvalResult] = []
     info: dict = {}
+    # Train the agent against the same friction the evaluation engine charges, so the
+    # reward it optimises tracks realised P&L (the env still uses a close-to-close
+    # approximation of the engine's next-open fills — documented in env.py).
+    env_cost_bps = config.slippage_bps + config.commission_bps
     for method in methods:
         if log:
             log(f"training RL: {method}")
         strat, tinfo = train_rl_strategy(method, train_markets, features=features,
-                                         log=log, **(rl_kwargs.get(method, {})))
+                                         cost_bps=env_cost_bps, log=log,
+                                         **(rl_kwargs.get(method, {})))
         info[method] = {k: v for k, v in tinfo.items() if k != "model"}
         for name, (m, split) in test_splits.items():
             # fresh strategy state per market via reset() inside the engine
