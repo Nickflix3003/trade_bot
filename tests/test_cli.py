@@ -58,6 +58,18 @@ class TestCommands:
         assert main(["dashboard", "--out", str(out), "--seed", "1"]) == 0
         assert out.exists() and out.stat().st_size > 0
 
+    @pytest.mark.filterwarnings("default")
+    def test_race_chart(self, tmp_path):
+        pytest.importorskip("matplotlib")
+        from trade_bot.lab.dashboard import make_race_chart
+
+        stats = {"Buy & hold": {"mean_sharpe": 0.3, "beat": 0.0, "mean_excess": 0.0},
+                 "Team of bots": {"mean_sharpe": 0.25, "beat": 0.4, "mean_excess": -0.05},
+                 "RL (cont. PPO)": {"mean_sharpe": 0.28, "beat": 0.45, "mean_excess": -0.03}}
+        out = tmp_path / "race.png"
+        make_race_chart(stats, str(out))
+        assert out.exists() and out.stat().st_size > 0
+
 
 class TestParsing:
     def test_no_command_errors(self):
