@@ -110,12 +110,20 @@ def evolve(
         history.append(ranked[0][1])
 
         nxt: list[Genome] = [dict(g) for g, _ in ranked[:elitism]]  # elitism
-        while len(nxt) < population:
+        guard = 0
+        while len(nxt) < population and guard < population * 50:
+            guard += 1
             pa = _tournament_select(pop, fits, rng)
             pb = _tournament_select(pop, fits, rng)
             child = _mutate(_crossover(pa, pb, rng), space, rng, mutation_rate)
             if valid(child):
                 nxt.append(child)
+        # If breeding kept producing invalid children (e.g. a converged population),
+        # top up from the current elites rather than spinning forever.
+        i = 0
+        while len(nxt) < population:
+            nxt.append(dict(ranked[i % len(ranked)][0]))
+            i += 1
         pop = nxt
 
     return EvolutionResult(strategy, best_genome, best_fit, history, evals)

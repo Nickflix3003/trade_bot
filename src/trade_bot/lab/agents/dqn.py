@@ -67,7 +67,11 @@ def train_dqn(
         done = torch.tensor([b[4] for b in batch]).float()
         qsa = q(obs).gather(1, act_).squeeze(1)
         with torch.no_grad():
-            next_q = tgt(nobs).max(dim=1).values
+            # Double DQN: SELECT the next action with the online net, EVALUATE it with
+            # the target net. Using the target net for both (vanilla DQN) overestimates
+            # Q-values via the max operator — a real problem on noisy trading rewards.
+            next_actions = q(nobs).argmax(dim=1, keepdim=True)
+            next_q = tgt(nobs).gather(1, next_actions).squeeze(1)
             target = rew + gamma * next_q * (1.0 - done)
         loss = loss_fn(qsa, target)
         opt.zero_grad()
