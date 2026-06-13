@@ -176,7 +176,7 @@ for reproducible offline runs.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest            # ~190 tests, hermetic, no network
+.venv/bin/python -m pytest            # ~239 tests, hermetic, no network
 .venv/bin/python -m pytest --cov=trade_bot --cov-report=term-missing
 ```
 
