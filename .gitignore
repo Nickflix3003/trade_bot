@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+# Generated demo / run artifacts
+artifacts/
+*.png
+!docs/demo/*.png   # keep the committed sample equity plot
+data_cache/
+# Local-only status (per workspace convention)
+STATUS.md
