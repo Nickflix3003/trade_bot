@@ -17,10 +17,10 @@ from trade_bot.strategies import build_strategy
 
 # Captured from a clean run with Config() defaults on SyntheticDataSource.demo(seed=42).
 GOLDEN = {
-    "buy_and_hold": dict(final_equity=124057.311642, total_return=0.240573, sharpe=0.539839, max_dd=0.299002, trades=0),
-    "sma": dict(final_equity=92002.965436, total_return=-0.079970, sharpe=-0.124149, max_dd=0.342292, trades=26),
-    "momentum": dict(final_equity=94252.330535, total_return=-0.057477, sharpe=0.019848, max_dd=0.384225, trades=86),
-    "mean_reversion": dict(final_equity=119141.805870, total_return=0.191418, sharpe=0.780124, max_dd=0.186568, trades=75),
+    "buy_and_hold": dict(final_equity=124057.311642, total_return=0.240573, sharpe=0.539302, max_dd=0.299002, trades=0),
+    "sma": dict(final_equity=92002.965436, total_return=-0.079970, sharpe=-0.124026, max_dd=0.342292, trades=26),
+    "momentum": dict(final_equity=94252.330535, total_return=-0.057477, sharpe=0.019828, max_dd=0.384225, trades=86),
+    "mean_reversion": dict(final_equity=119141.805870, total_return=0.191418, sharpe=0.779348, max_dd=0.186568, trades=75),
 }
 
 

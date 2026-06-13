@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .broker import PaperBroker
-from .config import Config
+from .config import Config, assert_paper_only
 from .data.base import DataSource
 from .metrics import Metrics, compute_metrics
 from .portfolio import Portfolio
@@ -77,10 +77,20 @@ class Engine:
         portfolio: Portfolio | None = None,
         on_event: EventHook | None = None,
     ) -> None:
+        # Every engine run — CLI, library, backtest, or paper — passes the
+        # paper-only tripwire here, so the guard cannot be bypassed by calling the
+        # engine directly. And execution is hard-restricted to a PaperBroker: there
+        # is no seam through which a live venue could be injected unnoticed.
+        assert_paper_only()
         self.config = config or Config()
         self.data_source = data_source
         self.strategy = strategy
         self.broker = broker or PaperBroker(self.config)
+        if not isinstance(self.broker, PaperBroker):
+            raise TypeError(
+                "Engine only executes through a PaperBroker (paper-only). "
+                f"Refusing broker of type {type(self.broker).__name__}."
+            )
         self.risk = risk_manager or RiskManager(self.config)
         self.sizer = sizer or PositionSizer(self.config)
         self.portfolio = portfolio or Portfolio(self.config.starting_cash)

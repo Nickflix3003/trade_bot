@@ -15,7 +15,7 @@
 | --- | ---: | ---: |
 | Total return | 24.06% | 24.06% |
 | CAGR | 11.85% | 11.85% |
-| Ann. volatility | 26.50% | 26.50% |
+| Ann. volatility | 26.52% | 26.52% |
 | Sharpe | 0.54 | 0.54 |
 | Sortino | 0.79 | 0.79 |
 | Max drawdown | 29.90% | 29.90% |

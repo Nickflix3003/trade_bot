@@ -25,11 +25,19 @@ class Portfolio:
         self.starting_cash: float = float(starting_cash)
         self.cash: float = float(starting_cash)
         self.positions: dict[str, Position] = {}
+        # NOTE: realized_pnl is GROSS of commission (price P&L only). Commissions are
+        # tracked separately in ``total_commission``. Per-trade ``Trade.pnl`` is NET
+        # of both entry- and exit-side commission. The whole-run closure is therefore
+        #   equity == starting_cash + realized_pnl - total_commission + unrealized_pnl
+        # and equivalently realized_pnl == sum(t.pnl) + sum(t.commission) over trades.
         self.realized_pnl: float = 0.0
         self.total_commission: float = 0.0
         self.trades: list[Trade] = []
         self.fills: list[Fill] = []
         self._entry_ts: dict[str, datetime | None] = {}
+        # commission paid building the currently-open position, awaiting attribution
+        # to the trade(s) that eventually close it.
+        self._entry_commission: dict[str, float] = {}
 
     # ------------------------------------------------------------------ #
     # Queries
@@ -56,11 +64,14 @@ class Portfolio:
         return self.cash + self.holdings_value(prices)
 
     def unrealized_pnl(self, prices: dict[str, float]) -> float:
-        return sum(
-            pos.unrealized_pnl(prices[pos.symbol])
-            for pos in self.positions.values()
-            if not pos.is_flat
-        )
+        total = 0.0
+        for pos in self.positions.values():
+            if pos.is_flat:
+                continue
+            if pos.symbol not in prices:
+                raise KeyError(f"No price supplied for held symbol {pos.symbol!r}")
+            total += pos.unrealized_pnl(prices[pos.symbol])
+        return total
 
     def gross_exposure(self, prices: dict[str, float]) -> float:
         eq = self.equity(prices)
@@ -102,16 +113,28 @@ class Portfolio:
         if opening_from_flat:
             pos.avg_price = fill.price
             self._entry_ts[fill.symbol] = fill.timestamp
+            self._entry_commission[fill.symbol] = fill.commission
         elif same_direction:
-            # Adding to an existing position: blend the average entry price.
+            # Adding to an existing position: blend the average entry price and
+            # accrue this fill's commission against the open position.
             pos.avg_price = (old_qty * old_avg + signed * fill.price) / new_qty
+            self._entry_commission[fill.symbol] = (
+                self._entry_commission.get(fill.symbol, 0.0) + fill.commission
+            )
         else:
             # Opposite direction: we are closing some/all of the old position.
             direction = 1 if old_qty > 0 else -1
             closing_qty = min(abs(signed), abs(old_qty))
             pnl = direction * (fill.price - old_avg) * closing_qty
-            comm_share = fill.commission * (closing_qty / fill.quantity)
-            self.realized_pnl += pnl
+            # Commission attributed to this close = the prorated exit-side commission
+            # PLUS the prorated entry-side commission paid to build the closed shares.
+            comm_close = fill.commission * (closing_qty / fill.quantity)
+            entry_comm_pool = self._entry_commission.get(fill.symbol, 0.0)
+            closed_fraction = closing_qty / abs(old_qty)
+            comm_entry = entry_comm_pool * closed_fraction
+            self._entry_commission[fill.symbol] = entry_comm_pool - comm_entry
+            total_comm = comm_close + comm_entry
+            self.realized_pnl += pnl  # GROSS (price P&L); commission tracked separately
             realized.append(
                 Trade(
                     symbol=fill.symbol,
@@ -119,19 +142,22 @@ class Portfolio:
                     entry_price=old_avg,
                     exit_price=fill.price,
                     direction=direction,
-                    pnl=pnl - comm_share,
+                    pnl=pnl - total_comm,  # NET of entry + exit commission
                     entry_ts=self._entry_ts.get(fill.symbol),
                     exit_ts=fill.timestamp,
-                    commission=comm_share,
+                    commission=total_comm,
                 )
             )
             if abs(signed) > abs(old_qty) + 1e-12:
-                # Crossed through zero: the remainder opens a new position.
+                # Crossed through zero: the remainder opens a new position; the
+                # un-attributed part of this fill's commission becomes its entry cost.
                 pos.avg_price = fill.price
                 self._entry_ts[fill.symbol] = fill.timestamp
+                self._entry_commission[fill.symbol] = fill.commission - comm_close
             elif abs(new_qty) < 1e-12:
                 pos.avg_price = 0.0
                 self._entry_ts[fill.symbol] = None
+                self._entry_commission[fill.symbol] = 0.0
             # else: partial close, avg_price unchanged.
 
         pos.quantity = 0.0 if abs(new_qty) < 1e-12 else new_qty

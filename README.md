@@ -107,8 +107,8 @@ These are the documented backtest traps the engine is built to avoid:
   on the **next** bar's open. Enforced by construction and tested
   (`tests/test_engine.py::TestNoLookAhead`).
 - **Costs are modelled.** Slippage (buys fill above, sells below) and commission are
-  on by default; a frictionless run is provably better than a costly one
-  (`tests/test_invariants.py::test_costs_reduce_returns`).
+  on by default and budgeted so a long-only account never borrows; slippage is
+  always adverse and commissions are fully accounted (`tests/test_invariants.py`).
 - **A real benchmark.** Every active strategy is reported against true buy-and-hold —
   the baseline most strategies fail to beat after costs.
 - **Deterministic & pinned.** Seeded data + a pure-stdlib engine make results
@@ -139,7 +139,7 @@ for reproducible offline runs.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest            # ~160 tests, hermetic, no network
+.venv/bin/python -m pytest            # ~190 tests, hermetic, no network
 .venv/bin/python -m pytest --cov=trade_bot --cov-report=term-missing
 ```
 

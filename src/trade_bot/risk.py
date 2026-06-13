@@ -52,6 +52,14 @@ class RiskManager:
         ``None`` targets mean "hold, do not rebalance" and pass through untouched
         (and are excluded from the gross-exposure calculation). If the kill switch
         has tripped, every target is forced flat (0.0) to liquidate.
+
+        Known limitation: the gross-exposure cap here only sees the strategy's
+        *numeric* targets this bar. A position left as ``None`` (hold) is not folded
+        into the gross calculation, so a strategy that holds some symbols via ``None``
+        while adding new numeric targets could exceed ``max_gross_exposure`` in the
+        realized book. None of the bundled strategies do this (they emit either all
+        numeric weights or all ``None``), but a custom strategy mixing the two should
+        resolve holds to explicit weights to stay capped.
         """
         if self.halted:
             return {sym: 0.0 for sym in targets}
@@ -91,6 +99,12 @@ class PositionSizer:
             return qty
         # round toward zero so we never size *up* past a budget
         return float(int(qty))
+
+    def _est_commission(self, qty: float, price: float) -> float:
+        """Mirror PaperBroker.commission so the budget reserves enough for fees."""
+        c = self.config
+        comm = c.commission_per_share * qty + (c.commission_bps / 10_000.0) * (price * qty)
+        return max(c.commission_min, comm)
 
     def orders_for(
         self,
@@ -139,12 +153,20 @@ class PositionSizer:
             deltas[sym] = delta
 
         # Budget check: buys may not exceed cash freed by sells (+ existing cash),
-        # so a long-only account never borrows. Scale buys down if needed.
+        # so a long-only account never borrows. Commission is charged on TOP of the
+        # slipped notional, so it must be budgeted too — otherwise a ~100%-invested
+        # target plus commission pushes cash negative. Scale buys down if needed.
         if not c.allow_short:
             sell_proceeds = sum(
-                -d * prices[s] * (1 - slip) for s, d in deltas.items() if d < 0
+                -d * prices[s] * (1 - slip) - self._est_commission(-d, prices[s] * (1 - slip))
+                for s, d in deltas.items()
+                if d < 0
             )
-            buy_cost = sum(d * prices[s] * (1 + slip) for s, d in deltas.items() if d > 0)
+            buy_cost = sum(
+                d * prices[s] * (1 + slip) + self._est_commission(d, prices[s] * (1 + slip))
+                for s, d in deltas.items()
+                if d > 0
+            )
             available = portfolio.cash + sell_proceeds
             if buy_cost > available > 0:
                 scale = available / buy_cost

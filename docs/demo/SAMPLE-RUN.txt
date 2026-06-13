@@ -32,7 +32,7 @@ LEADERBOARD (synthetic 2-year multi-regime market):
 | --- | ---: | ---: |
 | Total return | 19.14% | 24.06% |
 | CAGR | 9.53% | 11.85% |
-| Ann. volatility | 12.20% | 26.50% |
+| Ann. volatility | 12.22% | 26.52% |
 | Sharpe | 0.78 | 0.54 |
 | Sortino | 1.15 | 0.79 |
 | Max drawdown | 18.66% | 29.90% |

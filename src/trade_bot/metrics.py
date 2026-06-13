@@ -4,9 +4,17 @@ The formulas here are the ones most commonly gotten *wrong*:
 
 * **Sharpe / Sortino** are annualised by multiplying the per-period ratio by
   ``sqrt(periods_per_year)`` (NOT by scaling mean and stdev separately), and they
-  subtract the per-period risk-free rate from the mean return first.
-* **CAGR** uses the actual elapsed time from the timestamps when available, not a
-  naive ``periods / periods_per_year``.
+  subtract the per-period risk-free rate from the mean return first. The Sharpe /
+  volatility denominator uses the **sample** standard deviation (N-1); using the
+  population stdev (N) would systematically inflate Sharpe and deflate volatility,
+  especially on short series. (Sortino's downside deviation keeps the standard
+  population convention — it divides squared downside by N including non-downside
+  periods.)
+* **CAGR** uses the actual *calendar* elapsed time from the timestamps when
+  available (not a naive ``periods / periods_per_year``). Note this is a mild mixed
+  basis: CAGR is calendar-time while Sharpe/volatility annualise on the
+  trading-period basis (``periods_per_year``). For daily bars the difference is
+  small; it is called out here so the two are not misread as the same clock.
 * **Max drawdown** is computed on the running peak of the equity curve, and we
   also report how long the longest drawdown lasted.
 
@@ -116,7 +124,7 @@ def compute_metrics(
     sharpe = 0.0
     sortino = 0.0
     if len(returns) >= 2:
-        sd = statistics.pstdev(returns)
+        sd = statistics.stdev(returns)  # sample stdev (N-1)
         mean_r = statistics.fmean(returns)
         ann_vol = sd * math.sqrt(periods_per_year)
         if sd > 0:
