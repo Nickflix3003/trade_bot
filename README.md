@@ -122,6 +122,40 @@ walk-forward parameter validation. See [`docs/design/test-plan.md`](docs/design/
 
 ---
 
+## The research lab (v0.2) — many bots, many markets, one fair fight
+
+`trade_bot.lab` turns the simulator into a research platform: it runs *many versions
+of the bot* across *many different markets* and ranks them fairly, out-of-sample.
+
+```bash
+python -m trade_bot lab --no-rl      # classical bake-off (no torch needed)
+python -m trade_bot lab              # + deep-RL agents (PPO, DQN)
+python scripts/run_lab.py            # the full run -> docs/lab/
+```
+
+- **Markets** (`lab/markets.py`) — synthetic "moods" with genuinely different
+  dynamics (GBM trend, Ornstein-Uhlenbeck mean-reversion, Markov regime-switch,
+  jump-diffusion crashes, GARCH-like vol clustering) **plus cached real data**
+  (SPY/QQQ/AAPL/MSFT/JPM/XOM + BTC/ETH, read-only yfinance).
+- **Fair evaluation** (`lab/walkforward.py`, `evaluation.py`, `tournament.py`) —
+  tune/train on a *train* window, score only on a held-out *test* window, rank by
+  **excess over buy-and-hold** and by *robustness across markets*.
+- **Methods** — grid/random search (`search.py`), a genetic algorithm
+  (`evolution.py`), and **deep RL** (`env.py` + `agents/dqn.py`, `agents/ppo.py`):
+  a gym-style env with the differential-Sharpe reward, trained in PyTorch, whose
+  policy is wrapped as a normal `Strategy` (`rl_strategy.py`) and run through the
+  **same engine** as everyone else — so RL competes on a level field.
+
+**What it found** ([`docs/lab/FINDINGS.md`](docs/lab/FINDINGS.md)) — an active bot
+beat buy-and-hold in **100% of falling markets (+36% avg)** and **67% of flat ones**,
+but only **27% of rising markets**. Buy-and-hold is a great *bull-market* strategy
+with an awful ~72% worst-case drawdown; the bot earns its keep in the bad markets.
+Deep RL underwhelmed on average (as the research predicted — markets are noisy and
+RL overfits) but posted the single best result of the run, **+228% excess on ETH**.
+
+Design + research write-ups: [`docs/design/lab-design.md`](docs/design/lab-design.md),
+[`docs/research/rl-research-brief.md`](docs/research/rl-research-brief.md).
+
 ## Using real (read-only) market data
 
 ```bash

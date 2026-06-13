@@ -84,6 +84,34 @@ def cmd_paper(args) -> int:
     return 0
 
 
+def cmd_lab(args) -> int:
+    """Run the research-lab method bake-off (baselines vs tuned vs evolved vs RL)."""
+    from .lab.experiments import run_experiment
+    from .lab.markets import all_markets, synthetic_markets
+
+    if args.synthetic_only:
+        markets = synthetic_markets(seeds=tuple(args.seeds))
+    else:
+        markets = [m for m in all_markets(seeds=tuple(args.seeds), include_real=True)
+                   if len(m.symbols) == 1]
+    print(f"Running lab over {len(markets)} markets "
+          f"(RL={'off' if args.no_rl else 'on'}, evolve={'off' if args.no_evolve else 'on'})...")
+    rl_methods = () if args.no_rl else ("ppo", "dqn")
+    rl_kwargs = {"ppo": {"iterations": 30, "steps_per_iter": 1024}, "dqn": {"episodes": 40}} \
+        if args.quick else {}
+    exp = run_experiment(markets, Config(), train_frac=0.6, do_evolve=not args.no_evolve,
+                         rl_methods=rl_methods, rl_kwargs=rl_kwargs, log=print)
+    report = exp.render()
+    print("\n" + exp.tournament().render())
+    if args.outdir:
+        os.makedirs(args.outdir, exist_ok=True)
+        path = os.path.join(args.outdir, "bakeoff-report.md")
+        with open(path, "w") as fh:
+            fh.write(report)
+        print(f"\n[report written to {path}]")
+    return 0
+
+
 def cmd_demo(args) -> int:
     print("=" * 72)
     print("  trade_bot DEMO — PAPER TRADING (fake money, simulated market)")
@@ -167,6 +195,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp_ls = sub.add_parser("list-strategies", help="list available strategies")
     sp_ls.set_defaults(func=cmd_list_strategies)
+
+    sp_lab = sub.add_parser("lab", help="run the method bake-off (search/evolve/RL vs baselines)")
+    sp_lab.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
+    sp_lab.add_argument("--synthetic-only", action="store_true", help="skip cached real markets")
+    sp_lab.add_argument("--no-rl", action="store_true", help="skip the RL agents (no torch)")
+    sp_lab.add_argument("--no-evolve", action="store_true", help="skip the genetic search")
+    sp_lab.add_argument("--quick", action="store_true", help="short RL training (fast, rough)")
+    sp_lab.add_argument("--outdir", default=None, help="write the bake-off report here")
+    sp_lab.set_defaults(func=cmd_lab)
 
     return p
 

@@ -38,6 +38,13 @@ class TestCommands:
         assert "PAPER TRADING" in out
         assert "Done" in out
 
+    def test_lab(self, capsys):
+        # synthetic-only, no RL/evolve, one seed -> fast end-to-end bake-off
+        assert main(["lab", "--synthetic-only", "--no-rl", "--no-evolve", "--seeds", "1"]) == 0
+        out = capsys.readouterr().out
+        assert "Running lab over" in out
+        assert "Robust" in out  # tournament rendered
+
 
 class TestParsing:
     def test_no_command_errors(self):
