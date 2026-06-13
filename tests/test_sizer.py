@@ -97,6 +97,15 @@ class TestRebalanceBand:
         orders = sizer.orders_for({"AAA": 0.0}, p, {"AAA": 100.0})
         assert orders and orders[0].side is Side.SELL  # exit not suppressed
 
+    def test_near_zero_target_still_exits(self):
+        # a tiny FP residual (1e-16) instead of exactly 0.0 must still trigger the exit
+        cfg = Config(starting_cash=100_000, slippage_bps=0, rebalance_band=0.5)
+        sizer = PositionSizer(cfg)
+        p = Portfolio(100_000)
+        hold(p, "AAA", 10, 100)
+        orders = sizer.orders_for({"AAA": 1e-16}, p, {"AAA": 100.0})
+        assert orders and orders[0].side is Side.SELL
+
 
 class TestBudget:
     def test_long_only_never_overspends(self):

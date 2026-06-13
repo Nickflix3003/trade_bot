@@ -149,8 +149,10 @@ class PositionSizer:
                 target_w = 0.0
             desired_qty = self._round_shares(target_w * equity / price)
             delta = desired_qty - portfolio.quantity(sym)
-            # Exits (target 0 on a held position) bypass the band so we always close.
-            is_exit = target_w == 0.0 and not portfolio.position(sym).is_flat
+            # Exits (target ~0 on a held position) bypass the band so we always close.
+            # Use a tolerance (matching Position.is_flat's 1e-12) so a strategy emitting
+            # a tiny FP residual like 1e-16 instead of exactly 0.0 still exits.
+            is_exit = abs(target_w) < 1e-9 and not portfolio.position(sym).is_flat
             floor = c.min_trade_notional if is_exit else threshold
             if abs(delta) * price < floor:
                 continue
