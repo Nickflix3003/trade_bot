@@ -1,67 +1,92 @@
-# Lab findings — does a smarter bot beat buy-and-hold?
+# Lab findings — can we build a bot that beats buy-and-hold?
 
-**Short answer: it depends entirely on the market, and that's the whole point.**
+**Honest answer, after a statistics audit: mostly no — and the *way* it fails is the
+most valuable lesson here.** An earlier draft of this file overstated the result; an
+adversarial review caught it (see `docs/design/lab-review-findings.md`). This is the
+corrected version.
 
 We ran a fair, out-of-sample bake-off across **29 markets** — 21 synthetic "moods"
-(bull, bear, sideways, crash, high-vol, regime-switching, low-vol grind × 3 seeds)
-plus 8 real markets (SPY, QQQ, AAPL, MSFT, JPM, XOM, BTC, ETH; 2015–2024). Every
-method — default strategies, grid-tuned, genetically-evolved, and deep-RL agents
-(PPO + DQN) — was judged only on **held-out test data** it never trained on, scored
-by excess return over buy-and-hold, all through the same engine.
+(bull, bear, sideways-mean-reverting, sudden-crash, vol-clustering panic,
+regime-switching, low-vol grind × 3 seeds) plus 8 real markets (SPY, QQQ, AAPL,
+MSFT, JPM, XOM, BTC, ETH; 2015–2024). Methods: default strategies, grid-tuned,
+genetically-evolved, and deep-RL agents (PPO + DQN). Each was judged only on
+**held-out test data**, scored by excess return over buy-and-hold, through the same
+engine.
 
-## The headline
+## 1. The overfitting smoking gun (the headline)
 
-| Market regime (how buy-and-hold itself did) | Markets | An active bot beat buy-and-hold | Avg excess when it does |
+Across all 29 markets, the **grid-tuned strategies beat buy-and-hold only 31% of the
+time out-of-sample** (27 of 87 fits) — *worse than a coin flip.* In-sample they looked
+great; out-of-sample they lost. That gap **is** overfitting: when you try ~140
+parameter sets and keep the best on training data, the "winner" is mostly luck that
+doesn't survive into the future.
+
+**No method had a positive mean excess return across the 29 markets.** Buy-and-hold's
+mean Sharpe (0.34) beat every active method's. This matches reality: most retail/algo
+strategies do not beat a simple benchmark after costs and honest out-of-sample testing.
+
+| Method | Mean excess ret | OOS beat-rate | Mean Sharpe |
 | --- | ---: | ---: | ---: |
-| **Up (≥ +10%)** | 15 | 4 / 15 (27%) | −10.6% |
-| **Flat (−10%…+10%)** | 6 | 4 / 6 (67%) | +4.5% |
-| **Down (≤ −10%)** | 8 | **8 / 8 (100%)** | **+36.5%** |
+| **buy_and_hold** (baseline) | +0.0% | — | **+0.34** |
+| sma_tuned | −16.1% | 31% | +0.17 |
+| momentum_tuned | −17.1% | 28% | +0.22 |
+| sma_evolved | −18.2% | 34% | +0.17 |
+| rl_dqn | −20.7% | 28% | +0.09 |
+| rl_ppo | −29.0% | 31% | +0.02 |
 
-**Active trading earns its keep precisely when buy-and-hold hurts you.** In falling
-markets, *some* active method beat holding in every single market, by +36% on
-average — because a trend filter or a kill switch gets you out of the carnage. In
-flat/choppy markets it wins about two-thirds of the time. In strong up-markets,
-holding usually wins — you can't beat "just own it" when it only goes up.
+(Full table + p-values in `bakeoff-report.md`.)
 
-This is exactly why "buy-and-hold forever" isn't the goal: it's a great *bull-market*
-strategy and a terrible *bear-market* one. Its worst drawdown across these markets was
-**~72%**; the tuned active strategies' worst was far smaller. The bot's job is the
-risk control and the bad markets, not the easy ones.
+## 2. The one real signal: trend-following is crash insurance
 
-## Why buy-and-hold "won" the overall leaderboard
+Using a **single, pre-registered** method (default-parameter trend follower `sma`,
+chosen *before* looking — no cherry-picking), split by how buy-and-hold itself did:
 
-Averaged across all 29 markets, buy-and-hold ranks first — but only because the
-market set is bull-heavy: the real 2015–2024 data was a historic bull run (stocks
-*and* crypto), so holding won 6 of 8 real markets and dragged every active method's
-*average* excess negative. Split by regime (the table above), the real story is clear.
-Lesson: **your backtest's verdict is dominated by which markets you test on.** Test
-only bull markets and you'll "prove" active trading is worthless; test bear markets
-and you'll "prove" it's magic. The truth needs both.
+| Market regime | Markets | Trend bot beat buy-and-hold | Mean excess | p vs coin-flip |
+| --- | ---: | ---: | ---: | ---: |
+| **up** (≥ +10%) | 16 | 0 / 16 (0%) | −60.7% | 1.00 |
+| **flat** | 6 | 2 / 6 (33%) | −4.5% | 0.89 |
+| **down** (≤ −10%) | 7 | 6 / 7 (86%) | +31.4% | **0.06** |
 
-## How the methods did
+The trend filter **only earns its keep in falling markets** — there it beat
+buy-and-hold 6 of 7 times by +31% on average (p≈0.06, *suggestive, not proven* at this
+sample size). In rising markets it beat holding **zero** times and gave up 60%. This is
+exactly what the real-world literature says about trend-following / managed futures:
+it's *crisis alpha* — insurance you pay for in calm bull markets and collect in crashes.
 
-- **Grid-tuning and evolution helped** modestly and roughly tied each other — the
-  parameter grids are small, so they often find the same optimum. Tuned beat the
-  default versions on risk-adjusted terms.
-- **Per-mood specialists are real:** trend-following (`sma`) wins bear &
-  regime-switch markets; mean-reversion wins crashes & sideways chop; momentum wins
-  some real equities (QQQ +13%). No single method wins everywhere.
-- **Deep RL underwhelmed overall but wasn't useless.** `rl_dqn` and `rl_ppo` landed
-  mid-to-bottom of the pack — *exactly what the research predicted*: RL on markets is
-  noisy, sample-starved, and overfits, and rarely beats simple baselines without much
-  more training and care. But `rl_dqn` did post the single best result of the whole
-  run — **+228% excess on ETH-USD** — by trading the wild swings the agents *did*
-  train on (synthetic high-vol/crash moods transferred to crypto). Promising, not
-  proven.
+That, properly stated, is the answer to "is buy-and-hold the point?": **no — but the
+edge isn't "make more money in general," it's "lose much less in the bad times."** The
+bot's job is risk, not greed.
 
-## Honest caveats (so we don't fool ourselves)
+## 3. Did deep RL make a better bot? No (this time).
 
-- RL was trained briefly (PPO 150 iters, DQN 250 episodes) on synthetic data only.
-  More training / better features / continuous actions / a turbulence gate (per the
-  research brief) would be the next step before trusting it.
-- Real data is one historical path; synthetic moods are models, not reality.
-- "Excess return" against a market that 5×'d (BTC) can be hugely negative for a bot
-  that sat out — that's the cost of caution in a melt-up, not a bug.
+PPO and DQN landed at the bottom of the pack (beat-rate 28–31%, negative mean excess) —
+*exactly what the research brief predicted*: markets are noisy and non-stationary, the
+effective sample is tiny, and RL overfits. They were trained briefly on synthetic data
+only. RL here is a working, fair-tested scaffold, **not** a money-maker. (An earlier
+draft trumpeted a "+228% on ETH" — that was a single outlier under buggy market
+generators; with the corrected generators it does not stand, and headlining one lucky
+run is the very cherry-picking this lab exists to avoid.)
+
+## 4. Why "buy-and-hold won overall" — and why that's not the whole story
+
+Averaged across 29 markets, buy-and-hold wins, partly because the set is bull-heavy
+(real 2015–2024 was a historic bull run, won 6/8 real markets). But buy-and-hold's
+*worst-case drawdown across these markets was ~70%+* — it's a great bull strategy and a
+brutal bear one. The regime table (§2) is the honest lens: **which markets you test on
+decides the verdict.**
+
+## Honest caveats (so we don't fool ourselves — for real this time)
+
+- **Small samples.** A handful of markets per regime; the p=0.06 down-market signal is
+  suggestive, not established. Raising to 10–20 seeds/mood is future work.
+- **Selection bias is real.** Tuned/evolved numbers are best-of-many; their in-sample
+  edge is inflated. We report OOS beat-rates and binomial p-values precisely so the
+  leaderboard top isn't mistaken for skill. No deflated-Sharpe / PBO yet (future work).
+- **RL train/eval gaps.** The training env approximates the engine (close-to-close vs
+  next-open fills); synthetic RL tests are time-held-out, not regime-held-out (the real
+  markets are the fully-held-out test). A `warmup` start mildly handicaps active bots vs
+  buy-and-hold. All documented in `docs/design/lab-review-findings.md`.
+- **Real data is one path; synthetic moods are models, not reality.**
 
 ## Reproduce
 

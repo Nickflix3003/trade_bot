@@ -146,12 +146,15 @@ python scripts/run_lab.py            # the full run -> docs/lab/
   policy is wrapped as a normal `Strategy` (`rl_strategy.py`) and run through the
   **same engine** as everyone else — so RL competes on a level field.
 
-**What it found** ([`docs/lab/FINDINGS.md`](docs/lab/FINDINGS.md)) — an active bot
-beat buy-and-hold in **100% of falling markets (+36% avg)** and **67% of flat ones**,
-but only **27% of rising markets**. Buy-and-hold is a great *bull-market* strategy
-with an awful ~72% worst-case drawdown; the bot earns its keep in the bad markets.
-Deep RL underwhelmed on average (as the research predicted — markets are noisy and
-RL overfits) but posted the single best result of the run, **+228% excess on ETH**.
+**What it found** ([`docs/lab/FINDINGS.md`](docs/lab/FINDINGS.md), corrected after a
+statistics audit) — the honest, sober result: **tuned strategies beat buy-and-hold only
+31% of the time out-of-sample** (worse than a coin flip — a textbook overfitting
+signature), and **no method beat buy-and-hold on average** across 29 markets. The one
+real signal: a *pre-registered* trend follower is **crash insurance** — it beat
+buy-and-hold in **86% of falling markets (+31% avg, p≈0.06)** but **0% of rising
+markets**. Deep RL did **not** beat the simple baselines (≈28–31% beat-rate), exactly as
+the research predicted. The bot's edge, where it exists, is *losing less in bad markets*,
+not making more in general.
 
 Design + research write-ups: [`docs/design/lab-design.md`](docs/design/lab-design.md),
 [`docs/research/rl-research-brief.md`](docs/research/rl-research-brief.md).
