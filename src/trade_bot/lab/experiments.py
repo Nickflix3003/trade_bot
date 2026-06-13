@@ -23,13 +23,16 @@ from dataclasses import dataclass, field
 from ..config import Config
 from ..strategies import build_strategy
 from ..strategies.base import Strategy
+from ..engine import Engine
+from ..metrics import compute_metrics
+from ..strategies.buy_and_hold import BuyAndHold
 from .evaluation import EvalResult, benchmark_metrics, evaluate
 from .evolution import evolve
 from .features import FeatureExtractor
 from .markets import Market, synthetic_markets
 from .search import grid_search
 from .tournament import Tournament
-from .walkforward import train_test_split
+from .walkforward import concat_results_equity, train_test_split, walk_forward_splits
 
 CLASSICAL = ["sma", "momentum", "mean_reversion"]
 
@@ -70,15 +73,60 @@ class ExperimentResult:
             "",
             t.render_overfitting_check(self.trials_by_method),
             "",
+            t.render_by_mood(),
+            "",
             t.render_by_market(),
             "",
         ]
         return "\n".join(parts)
 
 
-def _classical_results(markets, config, *, train_frac, do_evolve, log, trials) -> list[EvalResult]:
+def walk_forward_eval(strategy_name, source, config, *, n_splits, market_name, tune=False):
+    """Roll a train/test window across the history, (optionally) re-tuning on each
+    train window, and stitch the held-out test segments into one continuous OOS
+    curve. Returns a single EvalResult over that stitched curve vs buy-and-hold —
+    a more robust read than a single 60/40 split."""
+    splits = walk_forward_splits(source, n_splits=n_splits, train_frac=0.5)
+    seg, bench_seg, trades = [], [], []
+    for sp in splits:
+        params = grid_search(strategy_name, sp.train, config).best_params if tune else {}
+        run = Engine(sp.test, build_strategy(strategy_name, **params), config).run()
+        seg.append(run.equity_curve)
+        trades.extend(run.trades)
+        bench_seg.append(Engine(sp.test, BuyAndHold(), config).run().equity_curve)
+    eq = concat_results_equity(seg)
+    bench_eq = concat_results_equity(bench_seg)
+    m = compute_metrics(eq, trades, periods_per_year=config.periods_per_year,
+                        risk_free_rate=config.risk_free_rate)
+    bm = compute_metrics(bench_eq, [], periods_per_year=config.periods_per_year)
+    name = f"{strategy_name}_tuned" if tune else strategy_name
+    return EvalResult(
+        strategy_name=name, market_name=market_name,
+        total_return=m.total_return, cagr=m.cagr, sharpe=m.sharpe, sortino=m.sortino,
+        max_drawdown=m.max_drawdown, num_trades=m.num_trades,
+        benchmark_return=bm.total_return, benchmark_sharpe=bm.sharpe,
+        excess_return=m.total_return - bm.total_return, excess_sharpe=m.sharpe - bm.sharpe,
+        beat_benchmark=(m.total_return - bm.total_return) > 0,
+        beat_sharpe=(m.sharpe - bm.sharpe) > 0, n_periods=len(eq))
+
+
+def _classical_results(markets, config, *, train_frac, do_evolve, log, trials,
+                       walk_forward=1) -> list[EvalResult]:
     out: list[EvalResult] = []
     for m in markets:
+        if walk_forward > 1:
+            # walk-forward: stitch several rolling OOS windows per market
+            try:
+                for name in CLASSICAL:
+                    out.append(walk_forward_eval(name, m.source, config, n_splits=walk_forward,
+                                                 market_name=m.name, tune=False))
+                    out.append(walk_forward_eval(name, m.source, config, n_splits=walk_forward,
+                                                 market_name=m.name, tune=True))
+            except ValueError:
+                pass
+            if log:
+                log(f"walk-forward done: {m.name}")
+            continue
         try:
             split = train_test_split(m.source, train_frac=train_frac)
         except ValueError:
@@ -161,6 +209,7 @@ def run_experiment(
     *,
     train_frac: float = 0.6,
     do_evolve: bool = True,
+    walk_forward: int = 1,
     rl_methods=("ppo", "dqn"),
     rl_kwargs: dict | None = None,
     features: FeatureExtractor | None = None,
@@ -173,7 +222,7 @@ def run_experiment(
 
     trials: dict = {}
     results = _classical_results(markets, config, train_frac=train_frac, do_evolve=do_evolve,
-                                 log=log, trials=trials)
+                                 log=log, trials=trials, walk_forward=walk_forward)
     rl_info: dict = {}
     if rl_methods:
         rl_results, rl_info = _rl_results(markets, config, train_frac=train_frac,

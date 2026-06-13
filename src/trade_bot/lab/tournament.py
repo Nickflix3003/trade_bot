@@ -147,6 +147,8 @@ class Tournament:
     def render_regime_split(self, method: str = "sma",
                             title: str = "Does one pre-registered bot earn its keep by regime?") -> str:
         split = self.regime_split(method)
+        if not split:
+            return f"## {title}\n\n_(no results for method `{method}` in this run)_"
         order = ["up (≥ +10%)", "flat (−10%..+10%)", "down (≤ −10%)"]
         lines = [f"## {title}", "",
                  f"A single, a-priori-chosen method (`{method}`, default parameters — **not** "
@@ -200,6 +202,30 @@ class Tournament:
             verdict = "likely overfit" if dsr < 0.5 else "survives"
             lines.append(f"| `{name}` | {n_trials} | {statistics.fmean(ann):.2f} | "
                          f"{psr:.2f} | {dsr:.2f} | {verdict} |")
+        return "\n".join(lines)
+
+    def render_by_mood(self, method: str = "sma",
+                       title: str = "Per-mood consistency (mean ± std across seeds)") -> str:
+        """For a pre-registered method, the mean ± std of excess return per synthetic
+        mood across its seeds — with enough seeds this is a confidence interval, and a
+        small std means the per-mood result is real rather than one lucky seed."""
+        by_mood: dict[str, list[float]] = {}
+        for r in self.results:
+            if r.strategy_name == method and r.market_name.startswith("synth:"):
+                by_mood.setdefault(r.market_name.split(":")[1], []).append(r.excess_return)
+        if not by_mood:
+            return f"## {title}\n\n_(no synthetic results for `{method}`)_"
+        lines = [f"## {title}", "",
+                 f"Method `{method}` (default params). ± is the standard deviation across seeds.",
+                 "",
+                 "| Mood | Seeds | Mean excess | Std | Min..Max |",
+                 "| --- | ---: | ---: | ---: | ---: |"]
+        for mood in sorted(by_mood):
+            xs = by_mood[mood]
+            mean = statistics.fmean(xs)
+            std = statistics.pstdev(xs) if len(xs) > 1 else 0.0
+            lines.append(f"| {mood} | {len(xs)} | {mean*100:+.1f}% | {std*100:.1f}% | "
+                         f"{min(xs)*100:+.1f}%..{max(xs)*100:+.1f}% |")
         return "\n".join(lines)
 
     def render_by_market(self, title: str = "Who wins each market mood?") -> str:

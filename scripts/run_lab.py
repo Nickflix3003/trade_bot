@@ -26,7 +26,9 @@ def main(quick: bool = False) -> int:
     def log(msg):
         print(f"[{time.time() - t0:6.1f}s] {msg}", flush=True)
 
-    markets = all_markets(seeds=(1, 2, 3), include_real=True)
+    # OPP-07: more seeds per mood -> mean ± std (a real confidence interval)
+    seeds = (1, 2, 3) if quick else tuple(range(1, 9))
+    markets = all_markets(seeds=seeds, include_real=True)
     # keep only single-symbol markets (RL + clean comparison)
     markets = [m for m in markets if len(m.symbols) == 1]
     log(f"{len(markets)} markets: "
