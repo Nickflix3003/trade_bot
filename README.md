@@ -7,6 +7,14 @@
 > honestly, and learn — without risking a cent. **Backtest/paper profit is not
 > real profit.** See [`SAFETY.md`](SAFETY.md).
 
+> ### 🎓 What this project is really about
+> We tried to build a bot that beats the market — and built an **honest lab** that kept
+> proving we couldn't (and showed us *why*). The real value isn't a winning bot; it's the
+> rigor that catches self-deception: a deflated-Sharpe lie-detector, pre-registration,
+> and adversarial review that caught our own wishful thinking — twice. **Read the
+> story in plain English: [`LESSONS.md`](LESSONS.md).** Verdict on "can a hobbyist beat
+> the market?": almost certainly not — and that's the honest, evidence-backed finding.
+
 A small, dependency-light, heavily-tested trading simulator built the way the
 research says a *realistic* one should be: an **event-driven engine** that decides
 on bar *t* and fills on bar *t+1*'s open (so it structurally cannot peek at the

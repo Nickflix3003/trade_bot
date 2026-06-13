@@ -59,12 +59,30 @@ mean-Sharpe table**:
 | `rl_dqn` | 0.27 | 26/64 (41%) |
 | `rl_ppo` | 0.25 | 26/64 (41%) |
 
-Continuous PPO posts the **best mean Sharpe of any method, edging buy-and-hold**, and
-`rl_ppo` is the one method whose Sharpe survives the deflated-Sharpe gate. **But:** all RL
-agents still have *negative mean excess return* (they don't beat holding on raw return in
-this bull-heavy set) and beat-rates below 50%. And the DSR "survives" is generous — we
-count RL as 1 trial, which undercounts its implicit search over training. So: a real,
-earned improvement and the most promising lead — **not** a proven edge.
+Continuous PPO posts the **best mean Sharpe of any method, edging buy-and-hold** — which
+looked like the most promising lead. So we did the honest thing and asked whether chasing
+it was worth the time (`docs/research/rl-worth-it-verdict.md`). The verdict, high
+confidence: **no — and the "edge" was a measurement artifact.**
+
+**The honest close (2026-06-13).** The deflated-Sharpe gate had been scoring RL as
+*1 trial*, so it skipped the multiple-testing tax that collapsed every tuned classical
+strategy. RL's real implicit search (seeds, architecture, reward variants, learning rate,
+training length, cross-session runs) is realistically *dozens*. Charging it an honest
+trial count:
+
+| RL scored as… | Deflated Sharpe | Verdict |
+| --- | ---: | --- |
+| 1 trial (the bug) | 0.64 | "survives" |
+| ~30 trials (honest) | **0.10** | **likely overfit** |
+| ~100 trials | 0.05 | likely overfit |
+
+So the AI **deflates to the same overfit-noise level (~0.05–0.10) as the tuned bots.** Its
+apparent edge does not survive an honest accounting. Combined with the literature
+(single-asset daily-bar RL is a documented dead end; the wins all come from 50+-asset
+portfolios) and the tiny effect size (a 0.06 Sharpe gap needs ~6 years of data just to
+detect), we **closed the RL question and redirected.** The one part of the RL stack that
+genuinely earned its keep was the **volatility-targeting overlay** (risk management, not
+edge) — kept as a reusable risk tool.
 
 ## 4. Why "buy-and-hold wins overall" — and why that's not the whole story
 
