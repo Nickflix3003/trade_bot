@@ -271,6 +271,72 @@ def real_markets(cache_dir=DEFAULT_CACHE, *, fetch=False, **fetch_kw) -> list[Ma
     return out
 
 
+# Fraction of every real market reserved as a LOCKED final hold-out (never used for
+# training, bootstrapping, or tuning until the final verdict). See the AI-chase roadmap.
+LOCKED_HOLDOUT_FRAC = 0.20
+
+
+def _closes_from_csv(path: str, symbol: str) -> list[float]:
+    return [b.close for b in load_bars_csv(path, symbol)]
+
+
+def real_usable_and_locked(symbol: str, cache_dir=DEFAULT_CACHE) -> tuple[list[float], list[float]]:
+    """Split a real symbol's history into the **usable** part (early ~80%, for
+    training/bootstrapping/tuning) and the **locked** final hold-out (~20%) that must
+    not be touched until the verdict. Returns (usable_closes, locked_closes)."""
+    safe = symbol.replace("-", "_")
+    path = os.path.join(cache_dir, f"{safe}.csv")
+    if not os.path.exists(path):
+        return [], []
+    closes = _closes_from_csv(path, symbol.replace("-USD", ""))
+    cut = int(len(closes) * (1.0 - LOCKED_HOLDOUT_FRAC))
+    return closes[:cut], closes[cut:]
+
+
+def block_bootstrap_closes(returns, n_bars, *, block_size, rng, start_price=100.0):
+    """Build one synthetic price path by stitching together random *blocks* of real
+    consecutive returns. Blocks (vs single returns) preserve short-horizon structure —
+    volatility clustering, momentum — so the path looks like the real asset, but it's a
+    fresh 'alternate history'. This is how we turn one real series into many test paths."""
+    if len(returns) <= block_size:
+        raise ValueError("need more returns than the block size")
+    out: list[float] = []
+    while len(out) < n_bars:
+        start = rng.randrange(0, len(returns) - block_size)
+        out.extend(returns[start:start + block_size])
+    out = out[:n_bars]
+    p = start_price
+    closes = []
+    for r in out:
+        p *= (1.0 + r)
+        closes.append(p)
+    return closes
+
+
+def bootstrap_markets(symbols=None, *, n_paths=20, block_size=20, n_bars=504,
+                      cache_dir=DEFAULT_CACHE, seed=0) -> list[Market]:
+    """Many block-bootstrapped 'alternate history' markets per real symbol, built ONLY
+    from each symbol's usable (non-locked) returns — so the locked hold-out never leaks
+    into training/evaluation. Big lever for sample size from limited real history."""
+    symbols = symbols or (US_EQUITIES + CRYPTO)
+    start = datetime(2015, 1, 2)
+    out: list[Market] = []
+    for sym in symbols:
+        usable, _locked = real_usable_and_locked(sym, cache_dir)
+        if len(usable) < block_size + 50:
+            continue
+        rets = [usable[i] / usable[i - 1] - 1.0 for i in range(1, len(usable)) if usable[i - 1] > 0]
+        tag = sym.replace("-USD", "")
+        for k in range(n_paths):
+            rng = random.Random(seed * 1_000_003 + hash(sym) % 9973 + k)
+            closes = block_bootstrap_closes(rets, n_bars, block_size=block_size, rng=rng)
+            dvol = _estimate_daily_vol(closes[: max(20, len(closes) // 3)])
+            name = f"boot:{tag}:p{k}"
+            src = _source_from_closes(name, tag, closes, seed + k, dvol, start)
+            out.append(Market(name, "bootstrap", src, f"Block-bootstrap of real {sym}"))
+    return out
+
+
 def portfolio_markets(seeds=(1, 2)) -> list[Market]:
     """Multi-symbol synthetic markets — a correlated pair (for pairs trading) and a
     basket (for cross-sectional momentum). Built on the correlated-multi-symbol
