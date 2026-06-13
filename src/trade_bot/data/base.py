@@ -76,5 +76,16 @@ class _MaterializedSource(DataSource):
     def symbols(self) -> list[str]:
         return list(self._symbols)
 
+    def __len__(self) -> int:
+        return len(self._slices)
+
     def stream(self) -> Iterator[MarketSlice]:
         yield from self._slices
+
+
+def source_len(source: DataSource) -> int:
+    """Bar count for a source — O(1) when the source knows its length, else streams."""
+    n = getattr(source, "__len__", None)
+    if n is not None:
+        return len(source)  # type: ignore[arg-type]
+    return sum(1 for _ in source.stream())

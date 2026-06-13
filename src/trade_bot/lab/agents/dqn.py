@@ -8,13 +8,38 @@ one price path. Returns a greedy ``policy(obs) -> action`` callable.
 from __future__ import annotations
 
 import random
-from collections import deque
 
 import numpy as np
 import torch
 import torch.nn as nn
 
 from .networks import MLP
+
+
+class _RingBuffer:
+    """Fixed-capacity replay buffer with O(1) append and O(1) indexed sampling.
+
+    (A deque has O(n) random indexing, so random.sample over a deque is O(k·n) —
+    this list-backed ring keeps replay sampling cheap as the buffer fills.)"""
+
+    def __init__(self, capacity: int) -> None:
+        self.capacity = capacity
+        self.buf: list = []
+        self.pos = 0
+
+    def append(self, item) -> None:
+        if len(self.buf) < self.capacity:
+            self.buf.append(item)
+        else:
+            self.buf[self.pos] = item
+            self.pos = (self.pos + 1) % self.capacity
+
+    def __len__(self) -> int:
+        return len(self.buf)
+
+    def sample(self, k: int, rng: random.Random) -> list:
+        n = len(self.buf)
+        return [self.buf[rng.randrange(n)] for _ in range(k)]
 
 
 def train_dqn(
@@ -45,7 +70,7 @@ def train_dqn(
     tgt = MLP(obs_dim, n_act, hidden)
     tgt.load_state_dict(q.state_dict())
     opt = torch.optim.Adam(q.parameters(), lr=lr)
-    replay: deque = deque(maxlen=buffer_size)
+    replay = _RingBuffer(buffer_size)
     loss_fn = nn.SmoothL1Loss()
 
     decay_eps = max(1, int(episodes * eps_decay_frac))
@@ -55,11 +80,11 @@ def train_dqn(
         if rng.random() < eps:
             return rng.randrange(n_act)
         with torch.no_grad():
-            qv = q(torch.from_numpy(obs).float().unsqueeze(0))
+            qv = q(torch.from_numpy(obs).unsqueeze(0))  # obs is already float32
             return int(torch.argmax(qv, dim=1).item())
 
     def learn():
-        batch = rng.sample(replay, batch_size)
+        batch = replay.sample(batch_size, rng)
         obs = torch.from_numpy(np.array([b[0] for b in batch], dtype=np.float32))
         act_ = torch.tensor([b[1] for b in batch]).long().unsqueeze(1)
         rew = torch.tensor([b[2] for b in batch]).float()

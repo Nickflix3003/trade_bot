@@ -23,7 +23,7 @@ import random
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..data.base import DataSource, _MaterializedSource, slices_from_bars
+from ..data.base import DataSource, _MaterializedSource, slices_from_bars, source_len
 from ..data.csv_source import CsvDataSource, load_bars_csv, save_bars_csv
 from ..data.synthetic import _business_days
 from ..types import Bar
@@ -47,7 +47,7 @@ class Market:
         return self.source.symbols
 
     def n_bars(self) -> int:
-        return sum(1 for _ in self.source.stream())
+        return source_len(self.source)
 
 
 # --------------------------------------------------------------------------- #

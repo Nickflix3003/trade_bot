@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..config import Config
 from ..strategies import build_strategy
 from ..strategies.base import Strategy
-from .evaluation import EvalResult, evaluate
+from .evaluation import EvalResult, benchmark_metrics, evaluate
 from .evolution import evolve
 from .features import FeatureExtractor
 from .markets import Market, synthetic_markets
@@ -80,17 +80,18 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[E
             split = train_test_split(m.source, train_frac=train_frac)
         except ValueError:
             continue
+        bm = benchmark_metrics(split.test, config)  # compute the benchmark once per market
         # baselines: default params on test
         for name in CLASSICAL:
             out.append(evaluate(lambda n=name: build_strategy(n), split.test, config,
-                                market_name=m.name))
+                                market_name=m.name, bench_metrics=bm))
         out.append(evaluate(lambda: build_strategy("buy_and_hold"), split.test, config,
-                            market_name=m.name))
+                            market_name=m.name, bench_metrics=bm))
         # tuned (grid) on train -> test
         for name in CLASSICAL:
             sr = grid_search(name, split.train, config)
             out.append(evaluate(lambda n=name, p=sr.best_params: _named(build_strategy(n, **p), f"{n}_tuned"),
-                                split.test, config, market_name=m.name))
+                                split.test, config, market_name=m.name, bench_metrics=bm))
         # evolved on train -> test. Use the SAME training objective as grid search
         # (train excess return over buy-and-hold) so the two are a fair head-to-head.
         if do_evolve:
@@ -103,7 +104,7 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[E
 
                 ev = evolve(name, fitness, population=16, generations=8, seed=0)
                 out.append(evaluate(lambda n=name, p=ev.best_genome: _named(build_strategy(n, **p), f"{n}_evolved"),
-                                    split.test, config, market_name=m.name))
+                                    split.test, config, market_name=m.name, bench_metrics=bm))
         if log:
             log(f"classical done: {m.name}")
     return out
@@ -130,6 +131,9 @@ def _rl_results(markets, config, *, train_frac, methods, features, rl_kwargs, lo
     # reward it optimises tracks realised P&L (the env still uses a close-to-close
     # approximation of the engine's next-open fills — documented in env.py).
     env_cost_bps = config.slippage_bps + config.commission_bps
+    # benchmark per test window, computed once and shared by every RL method
+    bench_by_market = {name: benchmark_metrics(split.test, config)
+                       for name, (m, split) in test_splits.items()}
     for method in methods:
         if log:
             log(f"training RL: {method}")
@@ -139,7 +143,8 @@ def _rl_results(markets, config, *, train_frac, methods, features, rl_kwargs, lo
         info[method] = {k: v for k, v in tinfo.items() if k != "model"}
         for name, (m, split) in test_splits.items():
             # fresh strategy state per market via reset() inside the engine
-            er = evaluate(strat, split.test, config, market_name=name)
+            er = evaluate(strat, split.test, config, market_name=name,
+                          bench_metrics=bench_by_market[name])
             er.strategy_name = f"rl_{method}"
             out.append(er)
     return out, info

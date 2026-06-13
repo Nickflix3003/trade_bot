@@ -65,6 +65,14 @@ def run_strategy(strategy: StrategyLike, source: DataSource, config: Config | No
     return Engine(source, _instantiate(strategy), config or Config()).run()
 
 
+def benchmark_metrics(source: DataSource, config: Config | None = None,
+                      benchmark: StrategyLike | None = None):
+    """The benchmark's Metrics on a source — precompute once, reuse across many
+    strategies on the same market (avoids rerunning buy-and-hold per evaluation)."""
+    config = config or Config()
+    return Engine(source, _instantiate(benchmark) if benchmark else BuyAndHold(), config).run().metrics
+
+
 def evaluate(
     strategy: StrategyLike,
     source: DataSource,
@@ -72,13 +80,18 @@ def evaluate(
     *,
     market_name: str | None = None,
     benchmark: StrategyLike | None = None,
+    bench_metrics=None,
     keep_run: bool = False,
 ) -> EvalResult:
-    """Run ``strategy`` and a benchmark (default buy-and-hold) on the same data."""
+    """Run ``strategy`` and a benchmark (default buy-and-hold) on the same data.
+
+    Pass ``bench_metrics`` (from :func:`benchmark_metrics`) to skip rerunning the
+    benchmark when evaluating many strategies on one market.
+    """
     config = config or Config()
     run = Engine(source, _instantiate(strategy), config).run()
-    bench = Engine(source, _instantiate(benchmark) if benchmark else BuyAndHold(), config).run()
-    m, bm = run.metrics, bench.metrics
+    bm = bench_metrics if bench_metrics is not None else benchmark_metrics(source, config, benchmark)
+    m = run.metrics
     excess_return = m.total_return - bm.total_return
     return EvalResult(
         strategy_name=run.strategy_name,

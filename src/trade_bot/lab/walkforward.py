@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from ..data.base import DataSource, _MaterializedSource
+from ..data.base import DataSource, _MaterializedSource, source_len
 from ..types import MarketSlice
 
 
@@ -33,10 +33,9 @@ class Split:
     validation: DataSource | None = None
 
     def sizes(self) -> dict[str, int]:
-        out = {"train": sum(1 for _ in self.train.stream()),
-               "test": sum(1 for _ in self.test.stream())}
+        out = {"train": source_len(self.train), "test": source_len(self.test)}
         if self.validation is not None:
-            out["validation"] = sum(1 for _ in self.validation.stream())
+            out["validation"] = source_len(self.validation)
         return out
 
 

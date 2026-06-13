@@ -16,7 +16,7 @@ import torch.nn.functional as F
 from .networks import ActorCritic
 
 
-def _rollout(env, model, steps, rng):
+def _rollout(env, model, steps):
     """Collect up to ``steps`` transitions, resetting envs as episodes end."""
     obs_buf, act_buf, logp_buf, val_buf, rew_buf, done_buf = [], [], [], [], [], []
     obs = env.reset()
@@ -90,12 +90,13 @@ def train_ppo(
 
     for it in range(iterations):
         env = envs[it % len(envs)] if len(envs) > 1 else envs[0]
-        obs_b, act_b, logp_b, val_b, rew_b, done_b, last_v = _rollout(env, model, steps_per_iter, rng)
+        obs_b, act_b, logp_b, val_b, rew_b, done_b, last_v = _rollout(env, model, steps_per_iter)
         adv, ret = _gae(rew_b, val_b, done_b, last_v, gamma, lam)
 
         obs_t = torch.from_numpy(np.array(obs_b, dtype=np.float32))
         act_t = torch.tensor(act_b).long()
         logp_old = torch.tensor(logp_b).float()
+        val_old = torch.tensor(val_b).float()
         adv_t = torch.tensor(adv).float()
         ret_t = torch.tensor(ret).float()
         adv_t = (adv_t - adv_t.mean()) / (adv_t.std() + 1e-8)
@@ -115,7 +116,12 @@ def train_ppo(
                 surr1 = ratio * a_mb
                 surr2 = torch.clamp(ratio, 1 - clip, 1 + clip) * a_mb
                 policy_loss = -torch.min(surr1, surr2).mean()
-                value_loss = F.mse_loss(value, ret_t[mb_t])
+                # Clipped value loss (PPO): keep the critic from taking large steps
+                # away from its rollout prediction, which can destabilise training.
+                v_clipped = val_old[mb_t] + (value - val_old[mb_t]).clamp(-clip, clip)
+                vl1 = (value - ret_t[mb_t]).pow(2)
+                vl2 = (v_clipped - ret_t[mb_t]).pow(2)
+                value_loss = 0.5 * torch.max(vl1, vl2).mean()
                 entropy = dist.entropy().mean()
                 loss = policy_loss + vf_coef * value_loss - ent_coef * entropy
                 opt.zero_grad()
