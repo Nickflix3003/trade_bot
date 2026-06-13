@@ -113,6 +113,26 @@ class TestRLAgents:
         p = random_policy(3, seed=0)
         assert all(p(None) in range(3) for _ in range(20))
 
+    def test_continuous_ppo_trains_and_emits_float(self, closes):
+        from trade_bot.lab.agents.ppo import train_ppo_continuous
+
+        env = TradingEnv(closes, FeatureExtractor(), continuous=True)
+        policy, _ = train_ppo_continuous([env], iterations=2, steps_per_iter=256, seed=0)
+        a = policy(env.reset())
+        assert isinstance(a, float) and -1.0 <= a <= 1.0
+
+    def test_long_short_action_set_can_short(self):
+        from trade_bot.config import Config
+        from trade_bot.engine import Engine
+        from trade_bot.lab.env import LONG_SHORT
+        from trade_bot.lab.rl_strategy import train_rl_strategy
+
+        train = M.synthetic_markets(seeds=(1,))
+        strat, _ = train_rl_strategy("dqn", train, action_weights=LONG_SHORT, episodes=3, seed=0)
+        test_src = M.synthetic_markets(seeds=(2,))[0].source
+        result = Engine(test_src, strat, Config(allow_short=True, max_gross_exposure=1.0)).run()
+        assert result.final_equity > 0  # short-enabled run completes cleanly
+
     def test_dqn_training_deterministic(self, closes):
         from trade_bot.lab.agents.dqn import train_dqn
 

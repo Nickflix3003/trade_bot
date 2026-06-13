@@ -39,3 +39,23 @@ class ActorCritic(nn.Module):
     def forward(self, x: torch.Tensor):
         h = self._act(self.torso(x))
         return self.actor(h), self.critic(h).squeeze(-1)
+
+
+class GaussianActorCritic(nn.Module):
+    """Continuous-action actor-critic: a Gaussian policy (state-dependent mean +
+    a learned log-std) over a single action, plus a value head. The action is
+    tanh-squashed to [-1,1] by the env/policy."""
+
+    def __init__(self, in_dim: int, hidden=(64, 64)) -> None:
+        super().__init__()
+        if not hidden:
+            raise ValueError("GaussianActorCritic needs at least one hidden layer")
+        self.torso = MLP(in_dim, hidden[-1], hidden[:-1])
+        self.mean = nn.Linear(hidden[-1], 1)
+        self.log_std = nn.Parameter(torch.zeros(1))
+        self.critic = nn.Linear(hidden[-1], 1)
+        self._act = nn.Tanh()
+
+    def forward(self, x: torch.Tensor):
+        h = self._act(self.torso(x))
+        return self.mean(h).squeeze(-1), self.log_std, self.critic(h).squeeze(-1)

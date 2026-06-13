@@ -30,13 +30,22 @@ class RLStrategy(Strategy):
         action_weights: Sequence[float] = (0.0, 0.5, 1.0),
         symbol: str | None = None,
         name: str = "rl",
+        continuous: bool = False,
     ) -> None:
         self.policy = policy
         self.features = features
         self.action_weights = tuple(action_weights)
         self.symbol = symbol
         self.name = name
+        self.continuous = continuous
         self._last_weight = 0.0
+
+    def _weight_for(self, action) -> float:
+        if self.continuous:  # action is a float in [-1,1] mapped onto the weight range
+            lo, hi = min(self.action_weights), max(self.action_weights)
+            a = max(-1.0, min(1.0, float(action)))
+            return lo + (a + 1.0) / 2.0 * (hi - lo)
+        return self.action_weights[int(action)]
 
     def reset(self) -> None:
         self._last_weight = 0.0
@@ -51,9 +60,9 @@ class RLStrategy(Strategy):
         closes = ctx.closes(sym, self.features.warmup + 2)
         obs = np.asarray(self.features.extract(closes, self._last_weight), dtype=np.float32)
         action = self.policy(obs)
-        weight = self.action_weights[action]
+        weight = self._weight_for(action)
         self._last_weight = weight
-        return [Signal(sym, weight, reason=f"rl:a{action}")]
+        return [Signal(sym, weight, reason="rl")]
 
 
 def train_rl_strategy(
@@ -76,8 +85,9 @@ def train_rl_strategy(
     evaluated on held-out markets and on real data.
     """
     features = features or FeatureExtractor()
+    continuous = method == "ppo_continuous"
     envs = envs_from_markets(train_markets, features, action_weights=tuple(action_weights),
-                             cost_bps=cost_bps, reward=reward)
+                             cost_bps=cost_bps, reward=reward, continuous=continuous)
     if not envs:
         raise ValueError("no single-symbol training markets available for RL")
 
@@ -87,8 +97,12 @@ def train_rl_strategy(
     elif method == "ppo":
         from .agents.ppo import train_ppo
         policy, info = train_ppo(envs, seed=seed, log=log, **train_kwargs)
+    elif method == "ppo_continuous":
+        from .agents.ppo import train_ppo_continuous
+        policy, info = train_ppo_continuous(envs, seed=seed, log=log, **train_kwargs)
     else:
-        raise ValueError(f"unknown RL method {method!r} (use 'dqn' or 'ppo')")
+        raise ValueError(f"unknown RL method {method!r} (use 'dqn', 'ppo', or 'ppo_continuous')")
 
-    strat = RLStrategy(policy, features, action_weights, symbol=symbol, name=f"rl_{method}")
+    strat = RLStrategy(policy, features, action_weights, symbol=symbol, name=f"rl_{method}",
+                       continuous=continuous)
     return strat, info

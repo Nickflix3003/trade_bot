@@ -22,6 +22,12 @@ from ..data.base import DataSource
 from .features import FeatureExtractor
 
 
+# Action-set presets (any tuple works; these are the common ones).
+LONG_ONLY = (0.0, 0.5, 1.0)
+LONG_FINE = (0.0, 0.25, 0.5, 0.75, 1.0)
+LONG_SHORT = (-1.0, -0.5, 0.0, 0.5, 1.0)  # needs Config(allow_short=True) at eval
+
+
 def closes_from_source(source: DataSource) -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     for slc in source.stream():
@@ -38,6 +44,7 @@ class TradingEnv:
     cost_bps: float = 5.0
     reward: str = "dsr"  # 'dsr' | 'pnl' | 'pnl_dd'
     dsr_eta: float = 0.01
+    continuous: bool = False  # if True, step() takes a float in [-1,1] (a target weight)
 
     def __post_init__(self):
         if len(self.closes) <= self.features.warmup + 2:
@@ -76,8 +83,17 @@ class TradingEnv:
         feats = self.features.extract(self.closes[lo: self._t + 1], self._pos)
         return np.asarray(feats, dtype=np.float32)
 
-    def step(self, action: int):
-        target_w = self.action_weights[action]
+    def target_weight(self, action) -> float:
+        """Map an action to a target weight: index for discrete, or a float in [-1,1]
+        mapped onto the action-weight range for continuous."""
+        if self.continuous:
+            lo, hi = min(self.action_weights), max(self.action_weights)
+            a = max(-1.0, min(1.0, float(action)))
+            return lo + (a + 1.0) / 2.0 * (hi - lo)
+        return self.action_weights[int(action)]
+
+    def step(self, action):
+        target_w = self.target_weight(action)
         c_t = self.closes[self._t]
         c_next = self.closes[self._t + 1]
         ret = c_next / c_t - 1.0 if c_t > 0 else 0.0
