@@ -31,6 +31,7 @@ class RLStrategy(Strategy):
         symbol: str | None = None,
         name: str = "rl",
         continuous: bool = False,
+        vol_target: float | None = None,  # annualised vol target; scales exposure down in turbulence
     ) -> None:
         self.policy = policy
         self.features = features
@@ -38,7 +39,25 @@ class RLStrategy(Strategy):
         self.symbol = symbol
         self.name = name
         self.continuous = continuous
+        self.vol_target = vol_target
         self._last_weight = 0.0
+
+    def _vol_scale(self, ctx: StrategyContext, sym: str) -> float:
+        """Volatility targeting (research-backed risk overlay): shrink exposure when
+        recent realised volatility is above target, expand modestly when it's calm."""
+        if not self.vol_target:
+            return 1.0
+        cs = ctx.closes(sym, 21)
+        if len(cs) < 21:
+            return 1.0
+        rets = [cs[i] / cs[i - 1] - 1.0 for i in range(1, len(cs)) if cs[i - 1] > 0]
+        if len(rets) < 2:
+            return 1.0
+        import statistics as _st
+        realized = _st.pstdev(rets) * (252 ** 0.5)
+        if realized <= 0:
+            return 1.0
+        return max(0.0, min(1.5, self.vol_target / realized))
 
     def _weight_for(self, action) -> float:
         if self.continuous:  # action is a float in [-1,1] mapped onto the weight range
@@ -60,7 +79,7 @@ class RLStrategy(Strategy):
         closes = ctx.closes(sym, self.features.warmup + 2)
         obs = np.asarray(self.features.extract(closes, self._last_weight), dtype=np.float32)
         action = self.policy(obs)
-        weight = self._weight_for(action)
+        weight = self._weight_for(action) * self._vol_scale(ctx, sym)
         self._last_weight = weight
         return [Signal(sym, weight, reason="rl")]
 
@@ -74,6 +93,7 @@ def train_rl_strategy(
     cost_bps: float = 5.0,
     reward: str = "dsr",
     symbol: str | None = None,
+    vol_target: float | None = None,
     seed: int = 0,
     log=None,
     **train_kwargs,
@@ -104,5 +124,5 @@ def train_rl_strategy(
         raise ValueError(f"unknown RL method {method!r} (use 'dqn', 'ppo', or 'ppo_continuous')")
 
     strat = RLStrategy(policy, features, action_weights, symbol=symbol, name=f"rl_{method}",
-                       continuous=continuous)
+                       continuous=continuous, vol_target=vol_target)
     return strat, info

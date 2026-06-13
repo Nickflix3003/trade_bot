@@ -121,6 +121,25 @@ class TestRLAgents:
         a = policy(env.reset())
         assert isinstance(a, float) and -1.0 <= a <= 1.0
 
+    def test_vol_target_overlay_scales_exposure(self):
+        from trade_bot.lab.features import FeatureExtractor
+        from trade_bot.lab.rl_strategy import RLStrategy
+        from tests.conftest import bars_from_closes, context_at
+
+        fe = FeatureExtractor()
+        # a policy that always wants full long; vol_target should scale it down in a high-vol series
+        calm = RLStrategy(lambda o: 2, fe, (0.0, 0.5, 1.0), symbol="X", vol_target=0.15)
+        # build a high-volatility series so realised vol >> target -> weight scaled below full
+        import math
+        closes = [100 * math.exp(0.05 * ((-1) ** i)) for i in range(fe.warmup + 5)]
+        bars = {"X": bars_from_closes(closes, symbol="X")}
+        calm.reset()
+        w = None
+        for i in range(len(bars["X"])):
+            sig = calm.on_bar(context_at(bars, i))
+            w = sig[0].target_weight
+        assert 0.0 <= w < 1.0  # turbulence shrank the full-long target
+
     def test_long_short_action_set_can_short(self):
         from trade_bot.config import Config
         from trade_bot.engine import Engine

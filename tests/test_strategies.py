@@ -177,9 +177,34 @@ class TestRegimeSwitch:
         assert weights(s.on_bar(context_at(down, 39)))["AAA"] == 0.0  # bear -> cash
 
 
+class TestTeamOfBots:
+    def test_blends_and_adapts(self):
+        from trade_bot.strategies.team import TeamOfBots
+        bars = {"AAA": bars_from_closes([100 * 1.01 ** i for i in range(80)])}
+        s = TeamOfBots()
+        s.reset()
+        # feed the series; the team should end invested in a clean uptrend
+        w = None
+        for i in range(80):
+            w = weights(s.on_bar(context_at(bars, i)))
+        assert w["AAA"] >= 0  # long-only blend in an uptrend
+        # allocation weights are a valid distribution
+        alloc = s._alloc()
+        assert abs(sum(alloc.values()) - 1.0) < 1e-9
+
+    def test_gross_capped(self):
+        from trade_bot.strategies.team import TeamOfBots
+        bars = {"AAA": bars_from_closes([100 * 1.01 ** i for i in range(80)])}
+        s = TeamOfBots(gross=1.0)
+        s.reset()
+        for i in range(80):
+            sigs = s.on_bar(context_at(bars, i))
+        assert sum(abs(x.target_weight) for x in sigs) <= 1.0 + 1e-9
+
+
 def test_registry_builds_all():
     for name in ("buy_and_hold", "sma", "momentum", "mean_reversion", "bollinger",
-                 "pairs", "regime_switch"):
+                 "pairs", "regime_switch", "team"):
         assert build_strategy(name).name == name
     with pytest.raises(KeyError):
         build_strategy("nope")

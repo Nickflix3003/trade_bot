@@ -35,7 +35,7 @@ from .tournament import Tournament
 from .walkforward import concat_results_equity, train_test_split, walk_forward_splits
 
 CLASSICAL = ["sma", "momentum", "mean_reversion", "bollinger"]  # have search grids
-BASELINES = CLASSICAL + ["regime_switch"]  # also run default-params (no tuning grid for regime_switch)
+BASELINES = CLASSICAL + ["regime_switch", "team"]  # default-params (no tuning grid)
 
 
 def _named(strategy: Strategy, name: str) -> Strategy:
