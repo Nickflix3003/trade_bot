@@ -147,15 +147,16 @@ python scripts/run_lab.py            # the full run -> docs/lab/
   policy is wrapped as a normal `Strategy` (`rl_strategy.py`) and run through the
   **same engine** as everyone else — so RL competes on a level field.
 
-**What it found** ([`docs/lab/FINDINGS.md`](docs/lab/FINDINGS.md), corrected after a
-statistics audit) — the honest, sober result: **tuned strategies beat buy-and-hold only
-31% of the time out-of-sample** (worse than a coin flip — a textbook overfitting
-signature), and **no method beat buy-and-hold on average** across 29 markets. The one
-real signal: a *pre-registered* trend follower is **crash insurance** — it beat
-buy-and-hold in **86% of falling markets (+31% avg, p≈0.06)** but **0% of rising
-markets**. Deep RL did **not** beat the simple baselines (≈28–31% beat-rate), exactly as
-the research predicted. The bot's edge, where it exists, is *losing less in bad markets*,
-not making more in general.
+**What it found** ([`docs/lab/FINDINGS.md`](docs/lab/FINDINGS.md), v2 over 64 markets,
+statistics-audited) — three honest results: (1) **tuning is overfitting, proven with the
+deflated Sharpe** — every tuned/evolved method has a great in-sample Sharpe (PSR ≈ 0.6) but
+a **Deflated Sharpe ≈ 0.01–0.06** once you discount for the configs searched; (2) a
+*pre-registered* trend follower is **statistically-significant crash insurance** — it beat
+buy-and-hold in **75% of falling markets (+22.6% avg, p = 0.02)** but **0% of rising ones**;
+(3) this session's RL fixes paid off — **continuous-action PPO posts the best mean Sharpe of
+any method (0.38, edging buy-and-hold's 0.32)**, though it still doesn't beat holding on raw
+return. The bot's edge, where real, is *losing less in bad markets* — not making more in
+general.
 
 Design + research write-ups: [`docs/design/lab-design.md`](docs/design/lab-design.md),
 [`docs/research/rl-research-brief.md`](docs/research/rl-research-brief.md).
