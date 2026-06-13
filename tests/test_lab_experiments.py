@@ -31,6 +31,8 @@ def test_run_experiment_with_tiny_rl():
                          rl_methods=("dqn",), rl_kwargs={"dqn": {"episodes": 2}})
     assert any(r.strategy_name == "rl_dqn" for r in exp.results)
     assert "dqn" in exp.rl_info
+    # honesty fix: RL is charged an implicit-trial count so it pays the deflation tax
+    assert exp.trials_by_method.get("rl_dqn", 1) > 1
     # RL evaluated on every market's test window
     rl_markets = {r.market_name for r in exp.results if r.strategy_name == "rl_dqn"}
     assert len(rl_markets) == len(mkts)

@@ -214,6 +214,8 @@ def run_experiment(
     walk_forward: int = 1,
     rl_methods=("ppo", "dqn"),
     rl_kwargs: dict | None = None,
+    rl_implicit_trials: int = 30,  # honest count of RL's implicit search (seeds, archs,
+    #                                reward variants, LR, training length, cross-session runs)
     features: FeatureExtractor | None = None,
     log=None,
 ) -> ExperimentResult:
@@ -231,4 +233,9 @@ def run_experiment(
                                           methods=rl_methods, features=features,
                                           rl_kwargs=rl_kwargs, log=log)
         results += rl_results
+        # HONESTY FIX (research-flagged): RL was scored as 1 trial, so it skipped the
+        # multiple-testing tax that collapsed every tuned classical strategy. Charge RL
+        # a conservative implicit-trial count so the deflated Sharpe treats it fairly.
+        for m in rl_methods:
+            trials[f"rl_{m}"] = rl_implicit_trials
     return ExperimentResult(results, rl_info, trials)
