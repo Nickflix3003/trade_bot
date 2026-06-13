@@ -45,9 +45,10 @@ class RLStrategy(Strategy):
         sym = self.symbol or (ctx.symbols[0] if ctx.symbols else None)
         if sym is None:
             return []
-        closes = ctx.closes(sym)
-        if len(closes) <= self.features.warmup:
+        if not ctx.has_history(sym, self.features.warmup + 1):
             return [Signal(sym, 0.0, reason="warmup")]
+        # bounded window (identical features to the env's bounded window in training)
+        closes = ctx.closes(sym, self.features.warmup + 2)
         obs = np.asarray(self.features.extract(closes, self._last_weight), dtype=np.float32)
         action = self.policy(obs)
         weight = self.action_weights[action]

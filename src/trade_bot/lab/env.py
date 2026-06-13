@@ -68,7 +68,12 @@ class TradingEnv:
         return self._obs()
 
     def _obs(self) -> np.ndarray:
-        feats = self.features.extract(self.closes[: self._t + 1], self._pos)
+        # Only the last `warmup` bars affect any feature, so pass a bounded window
+        # instead of an ever-growing prefix (avoids O(t) allocation every step). The
+        # output is identical to passing the full prefix — feature parity with
+        # RLStrategy is preserved.
+        lo = max(0, self._t + 1 - (self.features.warmup + 2))
+        feats = self.features.extract(self.closes[lo: self._t + 1], self._pos)
         return np.asarray(feats, dtype=np.float32)
 
     def step(self, action: int):
