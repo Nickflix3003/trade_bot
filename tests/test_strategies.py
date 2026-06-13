@@ -158,8 +158,28 @@ class TestPairs:
         assert w["A"] < 0 and w["B"] > 0  # short the rich leg, long the cheap one
 
 
+class TestRegimeSwitch:
+    def test_invalid_params(self):
+        from trade_bot.strategies.regime_switch import RegimeSwitch
+        with pytest.raises(ValueError):
+            RegimeSwitch(entry_z=0.5, exit_z=1.0)
+
+    def test_bull_rides_bear_goes_cash(self):
+        from trade_bot.strategies.regime_switch import RegimeSwitch, detect_regime
+        up = {"AAA": bars_from_closes([100 * 1.01 ** i for i in range(40)])}
+        down = {"AAA": bars_from_closes([100 * 0.99 ** i for i in range(40)])}
+        s = RegimeSwitch(trend_window=20)
+        assert detect_regime(context_at(up, 39), "AAA", 20) == "bull"
+        assert detect_regime(context_at(down, 39), "AAA", 20) == "bear"
+        s.reset()
+        assert weights(s.on_bar(context_at(up, 39)))["AAA"] > 0    # bull -> ride
+        s.reset()
+        assert weights(s.on_bar(context_at(down, 39)))["AAA"] == 0.0  # bear -> cash
+
+
 def test_registry_builds_all():
-    for name in ("buy_and_hold", "sma", "momentum", "mean_reversion", "bollinger", "pairs"):
+    for name in ("buy_and_hold", "sma", "momentum", "mean_reversion", "bollinger",
+                 "pairs", "regime_switch"):
         assert build_strategy(name).name == name
     with pytest.raises(KeyError):
         build_strategy("nope")

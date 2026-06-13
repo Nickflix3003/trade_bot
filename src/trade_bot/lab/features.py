@@ -94,26 +94,35 @@ class FeatureExtractor:
         if len(rets) < 2:
             return 0.0
         mean = sum(rets) / len(rets)
-        var = sum((r - mean) ** 2 for r in rets) / len(rets)
+        var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)  # sample variance
         daily_vol = math.sqrt(var)
         # ~2% daily vol -> ~0.5 feature; squashed and centred
         return math.tanh(daily_vol * 40.0) * 2.0 - 1.0
 
     def _rsi(self, closes) -> float:
+        """Wilder's RSI (EMA-smoothed gains/losses), rescaled to [-1, 1].
+
+        Bounded to a recent window (4×rsi_window) so the EMA seed doesn't depend on
+        the full history — keeps the feature leak-free and identical whether the env
+        or the live strategy passes a long or a bounded close series."""
         w = self.rsi_window
         if len(closes) < w + 1:
             return 0.0
-        gains = losses = 0.0
-        for i in range(len(closes) - w, len(closes)):
+        closes = closes[-(4 * w + 1):]
+        gains, losses = [], []
+        for i in range(1, len(closes)):
             ch = closes[i] - closes[i - 1]
-            if ch >= 0:
-                gains += ch
-            else:
-                losses -= ch
-        if gains + losses == 0:
+            gains.append(max(ch, 0.0))
+            losses.append(max(-ch, 0.0))
+        avg_gain = sum(gains[:w]) / w  # seed with the simple average...
+        avg_loss = sum(losses[:w]) / w
+        for i in range(w, len(gains)):  # ...then Wilder-smooth (EMA, alpha=1/w)
+            avg_gain = (avg_gain * (w - 1) + gains[i]) / w
+            avg_loss = (avg_loss * (w - 1) + losses[i]) / w
+        if avg_gain + avg_loss == 0:
             return 0.0
-        rs_norm = gains / (gains + losses)  # 0..1
-        return rs_norm * 2.0 - 1.0          # -1..1
+        rsi01 = avg_gain / (avg_gain + avg_loss)  # equivalent to RSI/100
+        return rsi01 * 2.0 - 1.0                  # -1..1
 
     def _zscore(self, closes) -> float:
         w = self.zscore_window

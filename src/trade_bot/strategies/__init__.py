@@ -17,6 +17,7 @@ from .momentum import Momentum
 from .mean_reversion import MeanReversion
 from .bollinger import BollingerBands
 from .pairs import PairsTrading
+from .regime_switch import RegimeSwitch
 
 #: name -> factory, used by the CLI and tests
 STRATEGIES: dict[str, type[Strategy]] = {
@@ -26,6 +27,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "mean_reversion": MeanReversion,
     "bollinger": BollingerBands,
     "pairs": PairsTrading,
+    "regime_switch": RegimeSwitch,
 }
 
 
@@ -49,6 +51,7 @@ __all__ = [
     "MeanReversion",
     "BollingerBands",
     "PairsTrading",
+    "RegimeSwitch",
     "STRATEGIES",
     "build_strategy",
 ]
