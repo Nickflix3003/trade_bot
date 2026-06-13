@@ -15,6 +15,8 @@ from .buy_and_hold import BuyAndHold
 from .sma_crossover import SmaCrossover
 from .momentum import Momentum
 from .mean_reversion import MeanReversion
+from .bollinger import BollingerBands
+from .pairs import PairsTrading
 
 #: name -> factory, used by the CLI and tests
 STRATEGIES: dict[str, type[Strategy]] = {
@@ -22,6 +24,8 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "sma": SmaCrossover,
     "momentum": Momentum,
     "mean_reversion": MeanReversion,
+    "bollinger": BollingerBands,
+    "pairs": PairsTrading,
 }
 
 
@@ -43,6 +47,8 @@ __all__ = [
     "SmaCrossover",
     "Momentum",
     "MeanReversion",
+    "BollingerBands",
+    "PairsTrading",
     "STRATEGIES",
     "build_strategy",
 ]

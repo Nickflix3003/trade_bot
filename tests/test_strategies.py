@@ -6,9 +6,11 @@ import pytest
 
 from tests.conftest import bars_from_closes, context_at
 from trade_bot.strategies import build_strategy
+from trade_bot.strategies.bollinger import BollingerBands
 from trade_bot.strategies.buy_and_hold import BuyAndHold
 from trade_bot.strategies.mean_reversion import MeanReversion
 from trade_bot.strategies.momentum import Momentum
+from trade_bot.strategies.pairs import PairsTrading
 from trade_bot.strategies.sma_crossover import SmaCrossover
 
 
@@ -104,8 +106,60 @@ class TestMeanReversion:
         assert exit_["AAA"] == 0.0
 
 
+class TestBollinger:
+    def test_invalid_params(self):
+        with pytest.raises(ValueError):
+            BollingerBands(lookback=1)
+        with pytest.raises(ValueError):
+            BollingerBands(num_std=0)
+
+    def test_enters_on_lower_band_exits_at_mid(self):
+        closes = [100, 100, 100, 100, 100, 90, 100, 100]
+        bars = {"AAA": bars_from_closes(closes)}
+        s = BollingerBands(lookback=5, num_std=2.0)
+        s.reset()
+        for i in range(5):
+            s.on_bar(context_at(bars, i))
+        enter = weights(s.on_bar(context_at(bars, 5)))   # touches lower band
+        assert enter["AAA"] > 0
+        exit_ = weights(s.on_bar(context_at(bars, 6)))    # back to the middle band
+        assert exit_["AAA"] == 0.0
+
+
+class TestPairs:
+    def test_invalid_params(self):
+        with pytest.raises(ValueError):
+            PairsTrading(entry_z=0.5, exit_z=1.0)
+
+    def test_single_symbol_is_flat(self):
+        bars = {"AAA": bars_from_closes([100] * 30)}
+        s = PairsTrading(lookback=5)
+        assert weights(s.on_bar(context_at(bars, 29)))["AAA"] == 0.0
+
+    def test_long_short_on_low_spread(self):
+        # B constant, A dips -> spread low -> long A, short B
+        bars = {"A": bars_from_closes([100, 100, 100, 100, 100, 90], "A"),
+                "B": bars_from_closes([100] * 6, "B")}
+        s = PairsTrading(symbol_a="A", symbol_b="B", lookback=5, entry_z=1.0)
+        s.reset()
+        for i in range(5):
+            s.on_bar(context_at(bars, i))
+        w = weights(s.on_bar(context_at(bars, 5)))
+        assert w["A"] > 0 and w["B"] < 0  # long the cheap leg, short the rich one
+
+    def test_reverse_on_high_spread(self):
+        bars = {"A": bars_from_closes([100, 100, 100, 100, 100, 112], "A"),
+                "B": bars_from_closes([100] * 6, "B")}
+        s = PairsTrading(symbol_a="A", symbol_b="B", lookback=5, entry_z=1.0)
+        s.reset()
+        for i in range(5):
+            s.on_bar(context_at(bars, i))
+        w = weights(s.on_bar(context_at(bars, 5)))
+        assert w["A"] < 0 and w["B"] > 0  # short the rich leg, long the cheap one
+
+
 def test_registry_builds_all():
-    for name in ("buy_and_hold", "sma", "momentum", "mean_reversion"):
+    for name in ("buy_and_hold", "sma", "momentum", "mean_reversion", "bollinger", "pairs"):
         assert build_strategy(name).name == name
     with pytest.raises(KeyError):
         build_strategy("nope")

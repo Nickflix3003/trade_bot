@@ -36,6 +36,10 @@ STRATEGY_SPACES: dict[str, dict[str, list]] = {
         "entry_z": [0.5, 1.0, 1.5, 2.0],
         "exit_z": [0.0, 0.25, 0.5],
     },
+    "bollinger": {
+        "lookback": [10, 15, 20, 30, 40],
+        "num_std": [1.5, 2.0, 2.5, 3.0],
+    },
 }
 
 

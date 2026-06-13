@@ -25,7 +25,7 @@ from datetime import datetime
 
 from ..data.base import DataSource, _MaterializedSource, slices_from_bars, source_len
 from ..data.csv_source import CsvDataSource, load_bars_csv, save_bars_csv
-from ..data.synthetic import _business_days
+from ..data.synthetic import SyntheticDataSource, _business_days
 from ..types import Bar
 
 DEFAULT_CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -271,6 +271,36 @@ def real_markets(cache_dir=DEFAULT_CACHE, *, fetch=False, **fetch_kw) -> list[Ma
     return out
 
 
+def portfolio_markets(seeds=(1, 2)) -> list[Market]:
+    """Multi-symbol synthetic markets — a correlated pair (for pairs trading) and a
+    basket (for cross-sectional momentum). Built on the correlated-multi-symbol
+    SyntheticDataSource (shared market factor via ``market_beta``)."""
+    out: list[Market] = []
+    for s in seeds:
+        pair = SyntheticDataSource(["PAIRA", "PAIRB"], n_bars=756, seed=s, market_beta=0.9,
+                                   annual_vol=0.22, name=f"synth:pair:s{s}")
+        out.append(Market(f"synth:pair:s{s}", "portfolio", pair,
+                          "Two highly-correlated symbols (for pairs trading)"))
+        basket = SyntheticDataSource(["BKA", "BKB", "BKC", "BKD"], n_bars=756, seed=s + 100,
+                                     market_beta=0.5, name=f"synth:basket:s{s}")
+        out.append(Market(f"synth:basket:s{s}", "portfolio", basket,
+                          "4-symbol correlated basket (for cross-sectional momentum)"))
+    return out
+
+
+def real_portfolio_markets(cache_dir=DEFAULT_CACHE) -> list[Market]:
+    """A real multi-asset market (SPY + QQQ) from cache, if both are present."""
+    paths = {}
+    for sym in ("SPY", "QQQ"):
+        p = os.path.join(cache_dir, f"{sym}.csv")
+        if os.path.exists(p):
+            paths[sym] = p
+    if len(paths) < 2:
+        return []
+    return [Market("real:SPY_QQQ", "portfolio", CsvDataSource(paths, name="real:SPY_QQQ"),
+                   "Real SPY + QQQ (highly correlated index ETFs)")]
+
+
 def _market_from_cache(sym, category, cache_dir, desc) -> list[Market]:
     safe = sym.replace("-", "_")
     path = os.path.join(cache_dir, f"{safe}.csv")
@@ -284,11 +314,14 @@ def _market_from_cache(sym, category, cache_dir, desc) -> list[Market]:
 # --------------------------------------------------------------------------- #
 # The full library
 # --------------------------------------------------------------------------- #
-def all_markets(*, seeds=(1, 2, 3), include_real=True, cache_dir=DEFAULT_CACHE,
-                fetch=False, **fetch_kw) -> list[Market]:
+def all_markets(*, seeds=(1, 2, 3), include_real=True, include_portfolio=False,
+                cache_dir=DEFAULT_CACHE, fetch=False, **fetch_kw) -> list[Market]:
     markets = synthetic_markets(seeds=seeds)
     if include_real:
         markets += real_markets(cache_dir=cache_dir, fetch=fetch, **fetch_kw)
+    if include_portfolio:
+        markets += portfolio_markets(seeds=seeds[:2])
+        markets += real_portfolio_markets(cache_dir=cache_dir)
     return markets
 
 
