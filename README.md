@@ -117,8 +117,9 @@ These are the documented backtest traps the engine is built to avoid:
   switch live outside the strategies so every strategy inherits the same discipline.
 
 Still missing (deliberately, and noted so as not to mislead): survivorship-bias-free
-point-in-time data, intraday/partial fills, market-impact for large orders, and
-walk-forward parameter validation. See [`docs/design/test-plan.md`](docs/design/test-plan.md).
+point-in-time data, intraday/partial fills, and market-impact for large orders.
+(Walk-forward parameter validation *is* implemented — see `trade_bot.lab`.) See
+[`docs/design/test-plan.md`](docs/design/test-plan.md).
 
 ---
 

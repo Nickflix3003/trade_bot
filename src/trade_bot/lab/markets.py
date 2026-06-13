@@ -148,7 +148,8 @@ def stochvol_closes(n, *, seed, start_price=100.0, annual_drift=0.08, ppy=252,
     The log-vol follows an AR(1) in *bar time* (no sqrt(dt) on the innovation — that
     made the vol barely move and produced no clustering); with persistence ~0.94 and
     a meaningful innovation this yields the autocorrelated squared-return signature
-    of real markets.
+    of real markets. NOTE: ``vol_of_vol`` is therefore a *per-bar* log-vol innovation
+    std (not annualised) — ~0.25 gives realistic calm/panic alternation.
     """
     rng = random.Random(seed)
     dt = 1.0 / ppy

@@ -163,6 +163,9 @@ class PositionSizer:
         # slipped notional, so it must be budgeted too — otherwise a ~100%-invested
         # target plus commission pushes cash negative. Scale buys down if needed.
         if not c.allow_short:
+            # Budget uses the current close as the price reference; the broker fills at
+            # the next bar's open, so this is an estimate (overnight gaps can move the
+            # actual fill) — bounded and tested in test_invariants.
             sell_proceeds = sum(
                 -d * prices[s] * (1 - slip) - self._est_commission(-d, prices[s] * (1 - slip))
                 for s, d in deltas.items()

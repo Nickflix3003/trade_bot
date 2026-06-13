@@ -41,13 +41,14 @@ class Tournament:
 
     @staticmethod
     def _robust_score(rs: list[EvalResult]) -> float:
-        """Consistency-weighted skill, entirely on the excess-Sharpe basis: mean
-        excess Sharpe, penalised by its spread and by the *Sharpe* beat-rate (so the
-        win-rate term and the mean/spread terms all measure the same thing)."""
+        """Consistency-weighted skill: a risk-adjusted core (mean excess Sharpe minus
+        its spread) plus a reliability term using the SAME beat-rate the leaderboard
+        displays and tests for significance (excess *return* > 0), so the score, the
+        'Beat-rate' column, and the p-value all agree on what 'beat' means."""
         ex = [r.excess_sharpe for r in rs]
         mean_ex = statistics.fmean(ex)
         spread = statistics.pstdev(ex) if len(ex) > 1 else 0.0
-        win_rate = sum(r.beat_sharpe for r in rs) / len(rs)
+        win_rate = sum(r.beat_benchmark for r in rs) / len(rs)
         return mean_ex - 0.5 * spread + 0.5 * (win_rate - 0.5)
 
     def rows(self) -> list[TournamentRow]:

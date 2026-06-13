@@ -47,7 +47,6 @@ def _config_from_args(args) -> Config:
         slippage_bps=args.slippage_bps,
         commission_per_share=args.commission,
         max_drawdown_stop=args.max_dd_stop,
-        seed=args.seed,
     )
 
 
@@ -117,7 +116,7 @@ def cmd_demo(args) -> int:
     print("  trade_bot DEMO — PAPER TRADING (fake money, simulated market)")
     print("=" * 72)
     data = SyntheticDataSource.demo(seed=args.seed)
-    config = Config(starting_cash=args.cash, slippage_bps=args.slippage_bps, seed=args.seed)
+    config = Config(starting_cash=args.cash, slippage_bps=args.slippage_bps)
 
     benchmark = run_backtest(data, BuyAndHold(), config)
     results = []

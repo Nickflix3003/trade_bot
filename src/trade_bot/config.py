@@ -80,8 +80,8 @@ class Config:
     periods_per_year: int = 252  # daily bars
     risk_free_rate: float = 0.0  # annualised, for Sharpe/Sortino
 
-    # --- Reproducibility ---------------------------------------------------
-    seed: int = 42
+    # Reproducibility is owned by the data sources (each takes its own ``seed``);
+    # the engine itself is deterministic, so Config carries no seed.
 
     # free-form extras for strategies/data sources
     extra: dict = field(default_factory=dict)

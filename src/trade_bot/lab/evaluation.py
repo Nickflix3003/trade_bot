@@ -112,7 +112,8 @@ def evaluate(
     )
 
 
-# evaluate_excess is just evaluate with the excess fields front-and-centre.
+# evaluate_excess is a plain alias for evaluate (kept for readability at call sites
+# that want to emphasise the excess-over-benchmark framing). Identical behaviour.
 evaluate_excess = evaluate
 
 
