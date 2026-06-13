@@ -1,0 +1,32 @@
+{
+  "Buy & hold": {
+    "mean_sharpe": 0.42569956286905103,
+    "mean_excess": 0.0,
+    "beat": 0.0,
+    "markets": 50
+  },
+  "Trend (sma)": {
+    "mean_sharpe": 0.0864799593807756,
+    "mean_excess": -0.21905217519574371,
+    "beat": 0.26,
+    "markets": 50
+  },
+  "Team of bots": {
+    "mean_sharpe": 0.04625056796266854,
+    "mean_excess": -0.20518880445271642,
+    "beat": 0.3,
+    "markets": 50
+  },
+  "RL (cont. PPO)": {
+    "mean_sharpe": 0.3610170833948053,
+    "mean_excess": -0.1966225961267179,
+    "beat": 0.4,
+    "markets": 50
+  },
+  "RL + vol-target": {
+    "mean_sharpe": 0.41191857874403487,
+    "mean_excess": -0.19893465967873264,
+    "beat": 0.4,
+    "markets": 50
+  }
+}
