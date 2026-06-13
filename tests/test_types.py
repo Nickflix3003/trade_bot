@@ -35,6 +35,14 @@ class TestBar:
         with pytest.raises(ValueError):
             Bar(TS, "AAA", open=-1, high=5, low=-2, close=1)
 
+    def test_non_finite_price_rejected(self):
+        nan = float("nan")
+        inf = float("inf")
+        with pytest.raises(ValueError):
+            Bar(TS, "AAA", open=nan, high=nan, low=nan, close=nan)
+        with pytest.raises(ValueError):
+            Bar(TS, "AAA", open=100, high=inf, low=99, close=104)
+
     def test_frozen(self):
         b = Bar(TS, "AAA", 100, 105, 99, 104)
         with pytest.raises(Exception):

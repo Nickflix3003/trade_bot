@@ -8,6 +8,7 @@ and assert on in tests.
 from __future__ import annotations
 
 import enum
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -39,6 +40,14 @@ class Bar:
     volume: float = 0.0
 
     def __post_init__(self) -> None:
+        # Reject non-finite prices first: NaN compares False to everything, so an
+        # unguarded NaN bar would silently pass every check below and then corrupt
+        # the whole run (NaN equity -> wrong/0.0 metrics, or an int(NaN) crash).
+        if not all(math.isfinite(v) for v in (self.open, self.high, self.low, self.close)):
+            raise ValueError(
+                f"Non-finite price in bar for {self.symbol} @ {self.timestamp}: "
+                f"O={self.open} H={self.high} L={self.low} C={self.close}"
+            )
         hi = max(self.open, self.close, self.high)
         lo = min(self.open, self.close, self.low)
         # OHLC sanity: high must be the top, low the bottom.

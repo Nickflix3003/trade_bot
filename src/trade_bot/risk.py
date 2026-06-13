@@ -17,6 +17,8 @@ inherits the same, separately-tested risk discipline.
 
 from __future__ import annotations
 
+import math
+
 from .config import Config
 from .portfolio import Portfolio
 from .types import Order, Side
@@ -95,6 +97,8 @@ class PositionSizer:
         self.config = config
 
     def _round_shares(self, qty: float) -> float:
+        if not math.isfinite(qty):
+            return 0.0  # never let a NaN/inf price produce an order (or crash int())
         if self.config.allow_fractional:
             return qty
         # round toward zero so we never size *up* past a budget
@@ -124,7 +128,7 @@ class PositionSizer:
         skipped, so steady positions don't churn on daily price drift.
         """
         equity = portfolio.equity(prices)
-        if equity <= 0:
+        if not math.isfinite(equity) or equity <= 0:
             return []
 
         c = self.config
@@ -138,7 +142,7 @@ class PositionSizer:
             if sym in targets and targets[sym] is None:
                 continue  # explicit hold
             price = prices.get(sym)
-            if price is None or price <= 0:
+            if price is None or not math.isfinite(price) or price <= 0:
                 continue
             target_w = targets.get(sym)
             if target_w is None:  # absent entirely -> flatten the stray holding

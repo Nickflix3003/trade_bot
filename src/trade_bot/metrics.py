@@ -102,6 +102,8 @@ def compute_metrics(
     trades = trades or []
     dates = [d for d, _ in equity_curve]
     equity = [e for _, e in equity_curve]
+    if any(not math.isfinite(e) for e in equity):
+        raise ValueError("equity curve contains non-finite values (NaN/inf)")
 
     start_eq = equity[0] if equity else 0.0
     end_eq = equity[-1] if equity else 0.0

@@ -115,6 +115,13 @@ class TestBudget:
             p.apply_fill(broker.execute(o, slc[o.symbol]))
         assert p.cash >= -1e-6  # never borrows
 
+    def test_nan_price_produces_no_order_and_no_crash(self):
+        cfg = Config(starting_cash=100_000, slippage_bps=0, rebalance_band=0.0)
+        sizer = PositionSizer(cfg)
+        p = Portfolio(100_000)
+        # a NaN price must not crash int() or emit a NaN-quantity order
+        assert sizer.orders_for({"AAA": 1.0}, p, {"AAA": float("nan")}) == []
+
     def test_min_trade_notional_skips_dust(self):
         cfg = Config(starting_cash=100_000, slippage_bps=0, rebalance_band=0.0, min_trade_notional=100)
         sizer = PositionSizer(cfg)

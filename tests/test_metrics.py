@@ -101,3 +101,7 @@ class TestEdgeCases:
         m = compute_metrics(curve([100]))
         assert m.total_return == 0.0
         assert m.sharpe == 0.0
+
+    def test_non_finite_equity_raises(self):
+        with pytest.raises(ValueError):
+            compute_metrics(curve([100_000, float("nan")]))
