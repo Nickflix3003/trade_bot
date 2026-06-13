@@ -48,6 +48,21 @@ class RiskManager:
             )
         return self.current_drawdown
 
+    def _exposure_scale(self) -> float:
+        """Tiered drawdown governor: 1.0 until ``drawdown_taper_start``, then linearly
+        down to 0.0 at ``max_drawdown_stop`` (the hard halt). No taper configured -> 1.0."""
+        c = self.config
+        start = c.drawdown_taper_start
+        stop = c.max_drawdown_stop
+        if start is None or stop is None or stop <= start:
+            return 1.0
+        dd = self.current_drawdown
+        if dd <= start:
+            return 1.0
+        if dd >= stop:
+            return 0.0
+        return 1.0 - (dd - start) / (stop - start)
+
     def adjust(self, targets: dict[str, float | None]) -> dict[str, float | None]:
         """Apply leverage scaling, long-only gating, and exposure caps.
 
@@ -67,12 +82,13 @@ class RiskManager:
             return {sym: 0.0 for sym in targets}
 
         c = self.config
+        taper = self._exposure_scale()
         adjusted: dict[str, float | None] = {}
         for sym, w in targets.items():
             if w is None:
                 adjusted[sym] = None
                 continue
-            w = w * c.target_leverage
+            w = w * c.target_leverage * taper
             if not c.allow_short and w < 0:
                 w = 0.0
             # per-symbol magnitude cap

@@ -11,7 +11,15 @@ from trade_bot.lab.evaluation import aggregate, evaluate
 from trade_bot.lab.evolution import evolve
 from trade_bot.lab.features import FeatureExtractor
 from trade_bot.lab.search import STRATEGY_SPACES, grid_search, random_search, tune_and_test
-from trade_bot.lab.significance import beat_rate_pvalue, binom_tail_ge, prob_at_least_one
+from trade_bot.lab.significance import (
+    beat_rate_pvalue,
+    binom_tail_ge,
+    binom_tail_le,
+    deflated_sharpe_ratio,
+    expected_max_sharpe,
+    prob_at_least_one,
+    probabilistic_sharpe_ratio,
+)
 from trade_bot.lab.tournament import Tournament
 from trade_bot.lab.walkforward import train_test_split, walk_forward_splits
 from trade_bot.strategies import build_strategy
@@ -261,6 +269,25 @@ class TestSignificance:
     def test_any_of_n_is_near_certain(self):
         # the multiple-comparisons trap: any-of-11 beats ~100% of the time under null
         assert prob_at_least_one(11, 0.5) > 0.999
+
+    def test_binom_tail_le_boundaries(self):
+        assert binom_tail_le(5, 5) == pytest.approx(1.0)   # k >= n
+        assert binom_tail_le(-1, 5) == 0.0                 # k < 0
+        assert binom_tail_le(0, 5, 0.5) == pytest.approx(0.5 ** 5)
+
+    def test_probabilistic_sharpe_ratio(self):
+        assert probabilistic_sharpe_ratio(0.0, 100) == pytest.approx(0.5)   # SR 0 -> 50/50
+        assert probabilistic_sharpe_ratio(0.3, 100) > 0.99                  # strong + many obs
+
+    def test_expected_max_sharpe_rises_with_trials(self):
+        # trying more configs raises the bar a strategy must clear
+        assert expected_max_sharpe(100, 0.1) > expected_max_sharpe(10, 0.1) > 0
+
+    def test_deflated_sharpe_punishes_selection(self):
+        psr = probabilistic_sharpe_ratio(0.3, 100)
+        dsr = deflated_sharpe_ratio(0.3, 100, n_trials=50, sharpe_std=0.2)
+        assert dsr < psr      # deflating for 50 trials lowers confidence
+        assert dsr < 0.5      # a 0.3 Sharpe found among 50 trials is likely overfit
 
 
 # -------------------------------------------------------------------- evolution

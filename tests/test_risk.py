@@ -76,3 +76,20 @@ class TestExposureCaps:
     def test_leverage_scaling(self):
         rm = RiskManager(Config(target_leverage=0.5, max_gross_exposure=1.0))
         assert rm.adjust({"AAA": 1.0})["AAA"] == pytest.approx(0.5)
+
+
+class TestDrawdownGovernor:
+    def test_taper_scales_exposure_linearly(self):
+        rm = RiskManager(Config(starting_cash=100_000, drawdown_taper_start=0.10,
+                                max_drawdown_stop=0.30))
+        rm.observe(100_000)  # peak
+        rm.observe(95_000)   # dd 5% < taper start -> full size
+        assert rm.adjust({"AAA": 1.0})["AAA"] == pytest.approx(1.0)
+        rm.observe(80_000)   # dd 20% -> halfway through the taper band -> 0.5x
+        assert rm.adjust({"AAA": 1.0})["AAA"] == pytest.approx(0.5)
+
+    def test_no_taper_when_unconfigured(self):
+        rm = RiskManager(Config(max_drawdown_stop=0.30))  # no taper start
+        rm.observe(100_000)
+        rm.observe(80_000)
+        assert rm.adjust({"AAA": 1.0})["AAA"] == pytest.approx(1.0)  # full until hard stop

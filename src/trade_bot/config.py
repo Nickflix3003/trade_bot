@@ -68,6 +68,10 @@ class Config:
     max_gross_exposure: float = 1.0  # 1.0 = fully invested, no leverage
     max_position_weight: float = 1.0  # cap per symbol (fraction of equity)
     max_drawdown_stop: float | None = None  # e.g. 0.25 -> flatten at -25% DD
+    # Tiered governor: when set (with max_drawdown_stop), exposure tapers linearly
+    # from full at this drawdown to flat at max_drawdown_stop — a soft de-risking
+    # before the hard kill switch, instead of trading full size right up to the halt.
+    drawdown_taper_start: float | None = None  # e.g. 0.10
     target_leverage: float = 1.0  # scales strategy target weights
     # No-trade band: only rebalance an existing position when its weight drifts
     # from target by more than this fraction of equity. Prevents micro-churn from

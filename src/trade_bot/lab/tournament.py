@@ -8,6 +8,7 @@ benchmark, and worst-case behaviour), not by a single headline number.
 
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import dataclass
 
@@ -166,6 +167,39 @@ class Tournament:
         lines.append("")
         lines.append("_\\* significant at p<0.05. With only a handful of markets per regime, "
                      "treat these as suggestive, not proven._")
+        return "\n".join(lines)
+
+    def render_overfitting_check(self, trials_by_method: dict | None = None,
+                                 periods_per_year: int = 252,
+                                 title: str = "Overfitting check — deflated Sharpe") -> str:
+        """Per-method Probabilistic and Deflated Sharpe. DSR deflates the Sharpe for the
+        number of configs that were searched (``trials_by_method``); DSR < 0.5 means the
+        edge is indistinguishable from the best-of-N you'd expect from noise."""
+        from .significance import deflated_sharpe_ratio, probabilistic_sharpe_ratio
+
+        trials_by_method = trials_by_method or {}
+        sqrt_ppy = math.sqrt(periods_per_year)
+        lines = [f"## {title}", "",
+                 "Sharpe deflated for the number of configurations searched "
+                 "(Bailey & López de Prado). PSR = P(true Sharpe > 0); DSR = P(Sharpe > "
+                 "the best-of-N-trials you'd expect by luck). **DSR < 0.50 ⇒ likely overfit.**",
+                 "",
+                 "| Method | Trials | Mean Sharpe | PSR | DSR | Verdict |",
+                 "| --- | ---: | ---: | ---: | ---: | --- |"]
+        for name, rs in self._by_strategy().items():
+            if name == "buy_and_hold":
+                continue
+            ann = [r.sharpe for r in rs]
+            pp = [s / sqrt_ppy for s in ann]  # per-period Sharpe for the formula
+            mean_pp = statistics.fmean(pp)
+            std_pp = statistics.pstdev(pp) if len(pp) > 1 else 0.5 / sqrt_ppy
+            n_obs = int(statistics.median(r.n_periods for r in rs)) or 2
+            n_trials = trials_by_method.get(name, 1)
+            psr = probabilistic_sharpe_ratio(mean_pp, n_obs)
+            dsr = deflated_sharpe_ratio(mean_pp, n_obs, max(1, n_trials), std_pp) if n_trials > 1 else psr
+            verdict = "likely overfit" if dsr < 0.5 else "survives"
+            lines.append(f"| `{name}` | {n_trials} | {statistics.fmean(ann):.2f} | "
+                         f"{psr:.2f} | {dsr:.2f} | {verdict} |")
         return "\n".join(lines)
 
     def render_by_market(self, title: str = "Who wins each market mood?") -> str:

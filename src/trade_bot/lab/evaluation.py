@@ -43,6 +43,7 @@ class EvalResult:
     excess_sharpe: float        # strategy Sharpe minus buy-and-hold Sharpe
     beat_benchmark: bool        # excess_return > 0
     beat_sharpe: bool           # excess_sharpe > 0
+    n_periods: int = 0          # length of the (test) equity curve, for DSR
     run: RunResult | None = None
 
     def as_row(self) -> dict:
@@ -108,6 +109,7 @@ def evaluate(
         excess_sharpe=m.sharpe - bm.sharpe,
         beat_benchmark=excess_return > 0,
         beat_sharpe=(m.sharpe - bm.sharpe) > 0,
+        n_periods=len(run.equity_curve),
         run=run if keep_run else None,
     )
 

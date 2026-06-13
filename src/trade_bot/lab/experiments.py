@@ -43,6 +43,7 @@ def _named(strategy: Strategy, name: str) -> Strategy:
 class ExperimentResult:
     results: list[EvalResult]
     rl_info: dict = field(default_factory=dict)
+    trials_by_method: dict = field(default_factory=dict)  # method -> configs searched (for DSR)
 
     def tournament(self) -> Tournament:
         return Tournament(self.results)
@@ -67,13 +68,15 @@ class ExperimentResult:
             "",
             t.render(),
             "",
+            t.render_overfitting_check(self.trials_by_method),
+            "",
             t.render_by_market(),
             "",
         ]
         return "\n".join(parts)
 
 
-def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[EvalResult]:
+def _classical_results(markets, config, *, train_frac, do_evolve, log, trials) -> list[EvalResult]:
     out: list[EvalResult] = []
     for m in markets:
         try:
@@ -90,6 +93,7 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[E
         # tuned (grid) on train -> test
         for name in CLASSICAL:
             sr = grid_search(name, split.train, config)
+            trials[f"{name}_tuned"] = max(trials.get(f"{name}_tuned", 0), sr.n_evaluated)
             out.append(evaluate(lambda n=name, p=sr.best_params: _named(build_strategy(n, **p), f"{n}_tuned"),
                                 split.test, config, market_name=m.name, bench_metrics=bm))
         # evolved on train -> test. Use the SAME training objective as grid search
@@ -103,6 +107,7 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log) -> list[E
                     return run_strategy(s, src, config).metrics.total_return - b
 
                 ev = evolve(name, fitness, population=16, generations=8, seed=0)
+                trials[f"{name}_evolved"] = max(trials.get(f"{name}_evolved", 0), ev.evaluations)
                 out.append(evaluate(lambda n=name, p=ev.best_genome: _named(build_strategy(n, **p), f"{n}_evolved"),
                                     split.test, config, market_name=m.name, bench_metrics=bm))
         if log:
@@ -166,11 +171,13 @@ def run_experiment(
     features = features or FeatureExtractor()
     rl_kwargs = rl_kwargs or {}
 
-    results = _classical_results(markets, config, train_frac=train_frac, do_evolve=do_evolve, log=log)
+    trials: dict = {}
+    results = _classical_results(markets, config, train_frac=train_frac, do_evolve=do_evolve,
+                                 log=log, trials=trials)
     rl_info: dict = {}
     if rl_methods:
         rl_results, rl_info = _rl_results(markets, config, train_frac=train_frac,
                                           methods=rl_methods, features=features,
                                           rl_kwargs=rl_kwargs, log=log)
         results += rl_results
-    return ExperimentResult(results, rl_info)
+    return ExperimentResult(results, rl_info, trials)
