@@ -27,7 +27,7 @@ from .evaluation import EvalResult, evaluate
 from .evolution import evolve
 from .features import FeatureExtractor
 from .markets import Market, synthetic_markets
-from .search import STRATEGY_SPACES, grid_search
+from .search import grid_search
 from .tournament import Tournament
 from .walkforward import train_test_split
 

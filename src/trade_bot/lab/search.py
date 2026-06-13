@@ -18,7 +18,6 @@ from ..strategies import build_strategy
 from ..strategies.base import Strategy
 from ..strategies.buy_and_hold import BuyAndHold
 from .evaluation import EvalResult, evaluate
-from .markets import Market  # noqa: F401  (re-export convenience)
 
 # Parameter grids per strategy. Invalid combinations (e.g. fast >= slow) are
 # skipped automatically when the strategy constructor raises.
@@ -159,7 +158,6 @@ def tune_and_test(
     config = config or Config()
     searcher = grid_search if method == "grid" else random_search
     sr = searcher(strategy, split.train, config, **kwargs)
-    best = sr.build()
     oos = evaluate(lambda: build_strategy(strategy, **sr.best_params), split.test, config,
                    market_name=f"{split.name}#test")
     return {

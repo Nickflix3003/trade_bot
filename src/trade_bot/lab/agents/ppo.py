@@ -123,10 +123,10 @@ def train_ppo(
                 torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
                 opt.step()
 
-        mean_r = float(np.sum(rew_b))
-        reward_log.append(mean_r)
+        rollout_return = float(np.sum(rew_b))  # total reward over the rollout (a sum)
+        reward_log.append(rollout_return)
         if log and it % max(1, iterations // 10) == 0:
-            log(f"PPO iter {it:>4d}/{iterations}  rollout_reward={mean_r:+.3f}")
+            log(f"PPO iter {it:>4d}/{iterations}  rollout_return={rollout_return:+.3f}")
 
     model.eval()
 

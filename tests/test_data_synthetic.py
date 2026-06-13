@@ -63,6 +63,10 @@ class TestStructure:
             SyntheticDataSource([], n_bars=10)
         with pytest.raises(ValueError):
             SyntheticDataSource(["AAA"], n_bars=1)
+        with pytest.raises(ValueError):
+            SyntheticDataSource(["AAA", "AAA"], n_bars=10)  # duplicate symbols
+        with pytest.raises(ValueError):
+            SyntheticDataSource(["AAA"], n_bars=10, start_price={})  # empty param dict
 
 
 class TestPresets:

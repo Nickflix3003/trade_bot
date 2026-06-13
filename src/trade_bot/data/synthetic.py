@@ -62,6 +62,8 @@ class SyntheticDataSource(DataSource):
     ) -> None:
         if not symbols:
             raise ValueError("need at least one symbol")
+        if len(set(symbols)) != len(symbols):
+            raise ValueError("symbols must be unique (a duplicate would be silently dropped)")
         if n_bars < 2:
             raise ValueError("need at least 2 bars")
         self._symbols = list(symbols)
@@ -79,7 +81,10 @@ class SyntheticDataSource(DataSource):
 
     def _per_symbol(self, value) -> dict[str, float]:
         if isinstance(value, dict):
-            return {s: float(value.get(s, next(iter(value.values())))) for s in self._symbols}
+            if not value:
+                raise ValueError("per-symbol parameter dict cannot be empty")
+            default = next(iter(value.values()))
+            return {s: float(value.get(s, default)) for s in self._symbols}
         return {s: float(value) for s in self._symbols}
 
     @property
