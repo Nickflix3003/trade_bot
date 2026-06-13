@@ -111,6 +111,66 @@ def cmd_lab(args) -> int:
     return 0
 
 
+def cmd_watch(args) -> int:
+    """Watch a bot trade day-by-day with a live-updating ASCII chart."""
+    import time
+
+    from .engine import Engine
+    from .reporting import ascii_equity_curve, sparkline
+    from .strategies import build_strategy
+
+    data = _build_data_source(args)
+    config = _config_from_args(args)
+    strategy = build_strategy(args.strategy)
+    equities: list[float] = []
+    state = {"trades": 0, "last": ""}
+
+    def on_event(ev):
+        if ev["type"] == "fill":
+            f = ev["fill"]
+            state["trades"] += 1
+            state["last"] = f"{f.side.value.upper()} {f.quantity:.0f} {f.symbol} @ {f.price:.2f}"
+        if ev["type"] != "bar":
+            return
+        equities.append(ev["equity"])
+        start = config.starting_cash
+        pnl = ev["equity"] / start - 1.0
+        invested = sum(w for w in ev["targets"].values() if w) if ev["targets"] else 0.0
+        pos = "IN MARKET" if invested > 0.01 else "in cash"
+        print("\033[2J\033[H", end="")  # clear screen
+        print("=" * 72)
+        print(f"  trade_bot LIVE — FAKE MONEY   strategy: {args.strategy}")
+        print("=" * 72)
+        print(f"  {ev['ts'].date()}   day {len(equities)}   "
+              f"equity ${ev['equity']:>11,.0f}  ({pnl*100:+.1f}%)   [{pos}]")
+        print(f"  trades so far: {state['trades']}   last: {state['last']}")
+        print()
+        print(ascii_equity_curve(equities, width=68, height=14))
+        print()
+        print("  " + sparkline(equities, width=68))
+        if args.delay > 0:
+            time.sleep(args.delay)
+
+    Engine(data, strategy, config, on_event=on_event).run()
+    print(f"\n  Done — {len(equities)} days, {state['trades']} trades, "
+          f"final ${equities[-1]:,.0f} ({(equities[-1]/config.starting_cash-1)*100:+.1f}%).  (fake money)\n")
+    return 0
+
+
+def cmd_dashboard(args) -> int:
+    """Render the visual story to a PNG."""
+    from .lab.dashboard import make_dashboard
+
+    results = args.results
+    if results is None:
+        default = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))), "docs", "lab", "bakeoff-results.json")
+        results = default if os.path.exists(default) else None
+    path = make_dashboard(args.out, seed=args.seed, results_json=results)
+    print(f"[dashboard written to {path}]")
+    return 0
+
+
 def cmd_demo(args) -> int:
     print("=" * 72)
     print("  trade_bot DEMO — PAPER TRADING (fake money, simulated market)")
@@ -203,6 +263,18 @@ def build_parser() -> argparse.ArgumentParser:
     sp_lab.add_argument("--quick", action="store_true", help="short RL training (fast, rough)")
     sp_lab.add_argument("--outdir", default=None, help="write the bake-off report here")
     sp_lab.set_defaults(func=cmd_lab)
+
+    sp_dash = sub.add_parser("dashboard", help="render the visual story to a PNG")
+    sp_dash.add_argument("--out", default="artifacts/dashboard.png")
+    sp_dash.add_argument("--seed", type=int, default=7)
+    sp_dash.add_argument("--results", default=None, help="bake-off results.json for the regime panel")
+    sp_dash.set_defaults(func=cmd_dashboard)
+
+    sp_watch = sub.add_parser("watch", help="watch a bot trade day-by-day (live ASCII chart)")
+    sp_watch.add_argument("--strategy", default="regime_switch", choices=sorted(STRATEGIES))
+    add_common(sp_watch)
+    sp_watch.add_argument("--delay", type=float, default=0.04, help="seconds between days")
+    sp_watch.set_defaults(func=cmd_watch)
 
     return p
 

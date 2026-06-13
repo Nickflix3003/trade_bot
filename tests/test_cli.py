@@ -45,6 +45,19 @@ class TestCommands:
         assert "Running lab over" in out
         assert "Robust" in out  # tournament rendered
 
+    def test_watch(self, capsys):
+        rc = main(["watch", "--strategy", "sma", "--source", "synthetic",
+                   "--symbols", "AAA", "--bars", "60", "--delay", "0"])
+        assert rc == 0
+        assert "FAKE MONEY" in capsys.readouterr().out
+
+    @pytest.mark.filterwarnings("default")
+    def test_dashboard(self, tmp_path):
+        pytest.importorskip("matplotlib")
+        out = tmp_path / "d.png"
+        assert main(["dashboard", "--out", str(out), "--seed", "1"]) == 0
+        assert out.exists() and out.stat().st_size > 0
+
 
 class TestParsing:
     def test_no_command_errors(self):
