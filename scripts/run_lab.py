@@ -38,12 +38,14 @@ def main(quick: bool = False) -> int:
 
     if quick:
         rl_kwargs = {"ppo": {"iterations": 20, "steps_per_iter": 1024},
-                     "dqn": {"episodes": 30}}
-        rl_methods = ("ppo", "dqn")
+                     "dqn": {"episodes": 30},
+                     "ppo_continuous": {"iterations": 20, "steps_per_iter": 1024}}
+        rl_methods = ("ppo", "dqn", "ppo_continuous")
     else:
         rl_kwargs = {"ppo": {"iterations": 150, "steps_per_iter": 2048},
-                     "dqn": {"episodes": 250}}
-        rl_methods = ("ppo", "dqn")
+                     "dqn": {"episodes": 250},
+                     "ppo_continuous": {"iterations": 150, "steps_per_iter": 2048}}
+        rl_methods = ("ppo", "dqn", "ppo_continuous")
 
     exp = run_experiment(markets, Config(), train_frac=0.6, do_evolve=True,
                          rl_methods=rl_methods, rl_kwargs=rl_kwargs, log=log)

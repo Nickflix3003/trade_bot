@@ -34,7 +34,8 @@ from .search import grid_search
 from .tournament import Tournament
 from .walkforward import concat_results_equity, train_test_split, walk_forward_splits
 
-CLASSICAL = ["sma", "momentum", "mean_reversion"]
+CLASSICAL = ["sma", "momentum", "mean_reversion", "bollinger"]  # have search grids
+BASELINES = CLASSICAL + ["regime_switch"]  # also run default-params (no tuning grid for regime_switch)
 
 
 def _named(strategy: Strategy, name: str) -> Strategy:
@@ -117,9 +118,10 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log, trials,
         if walk_forward > 1:
             # walk-forward: stitch several rolling OOS windows per market
             try:
-                for name in CLASSICAL:
+                for name in BASELINES:
                     out.append(walk_forward_eval(name, m.source, config, n_splits=walk_forward,
                                                  market_name=m.name, tune=False))
+                for name in CLASSICAL:  # tuned (regime_switch has no grid)
                     out.append(walk_forward_eval(name, m.source, config, n_splits=walk_forward,
                                                  market_name=m.name, tune=True))
             except ValueError:
@@ -133,7 +135,7 @@ def _classical_results(markets, config, *, train_frac, do_evolve, log, trials,
             continue
         bm = benchmark_metrics(split.test, config)  # compute the benchmark once per market
         # baselines: default params on test
-        for name in CLASSICAL:
+        for name in BASELINES:
             out.append(evaluate(lambda n=name: build_strategy(n), split.test, config,
                                 market_name=m.name, bench_metrics=bm))
         out.append(evaluate(lambda: build_strategy("buy_and_hold"), split.test, config,
